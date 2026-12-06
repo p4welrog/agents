@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A* and IDA* — sliding puzzle</title>
+<style>
+:root{
+  --bg:#f4f6f9;--card:#fff;--fg:#1f2430;--muted:#667085;--line:#e2e6ec;
+  --accent:#2f6fde;--accent-h:#1f55b8;--tile:#2f6fde;--ok:#15934a;--empty:#e4e8ee;
+  --chip:#eef2f8;--warn:#9a4a00;--warn-bg:#fff4e0;--bad:#c42020;--good:#15803d;--hl:#fde68a;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#11141a;--card:#1a1f28;--fg:#e6e8ec;--muted:#98a2b3;--line:#2c3340;
+    --accent:#5b8ff0;--accent-h:#7aa5f5;--tile:#3a6bd0;--ok:#1f9a55;--empty:#252c38;
+    --chip:#252c38;--warn:#f3b65a;--warn-bg:#35270f;--bad:#f06a6a;--good:#4ade80;--hl:#a97b12;}
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--fg);line-height:1.45;padding:16px}
+a{color:var(--accent)}
+header.top{max-width:1400px;margin:0 auto 16px}
+header.top h1{font-size:1.5rem}
+header.top p{color:var(--muted);font-size:.92rem}
+h2{font-size:1.08rem;margin-bottom:.6rem}
+h3{font-size:.92rem;margin:.9rem 0 .4rem}
+.layout{display:grid;gap:16px;grid-template-columns:300px minmax(280px,1fr) minmax(330px,1.25fr);max-width:1400px;margin:0 auto;align-items:start}
+@media(max-width:1150px){.layout{grid-template-columns:300px 1fr}#cardRun{grid-column:1/-1}}
+@media(max-width:720px){.layout{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.wide{max-width:1400px;margin:16px auto 0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fld{display:flex;flex-direction:column;gap:3px;font-size:.85rem}
+.fld.full{grid-column:1/-1}
+.fld>span{color:var(--muted)}
+select,input[type=number],textarea{font:inherit;font-size:.9rem;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);width:100%}
+textarea{font-family:ui-monospace,Consolas,monospace;resize:vertical}
+input[type=range]{width:100%}
+#shuffleK{width:70px}
+.btnrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.btn{font:inherit;font-size:.86rem;padding:6px 11px;border-radius:6px;border:1px solid var(--line);background:var(--chip);color:var(--fg);cursor:pointer}
+.btn:hover:not(:disabled){border-color:var(--accent)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover:not(:disabled){background:var(--accent-h)}
+.btn.danger{color:var(--bad)}
+.muted{color:var(--muted)}
+.small{font-size:.82rem}
+.note{font-size:.82rem;margin-top:8px;color:var(--muted)}
+.good{color:var(--good);font-weight:600}
+.bad{color:var(--bad);font-weight:600}
+.warn{font-size:.82rem;background:var(--warn-bg);color:var(--warn);padding:7px 9px;border-radius:6px;margin-top:8px}
+.chk{display:flex;gap:6px;align-items:center;font-size:.85rem;margin-top:8px}
+/* plansza */
+.boardWrap{display:flex;justify-content:center}
+.board{--n:3;position:relative;width:min(100%,420px);aspect-ratio:1;background:var(--empty);border-radius:10px;container-type:inline-size}
+.tile{position:absolute;left:0;top:0;width:calc(100% / var(--n));height:calc(100% / var(--n));padding:3px;cursor:pointer}
+.board.anim .tile{transition:transform .18s ease}
+.board.locked .tile{cursor:default}
+.face{position:relative;width:100%;height:100%;border-radius:7px;background:var(--tile);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:24px;font-size:calc(38cqw / var(--n));box-shadow:inset 0 -3px 0 rgba(0,0,0,.2);user-select:none}
+.tile.ok .face{background:var(--ok)}
+.tile.moved .face{outline:3px solid #f59e0b;outline-offset:-3px}
+.dist{position:absolute;top:3px;right:5px;font-size:12px;font-size:calc(13cqw / var(--n));font-weight:600;background:rgba(0,0,0,.28);border-radius:4px;padding:0 4px}
+.dist:empty{display:none}
+.kv{font-size:.85rem;margin-top:10px;display:flex;flex-direction:column;gap:2px;text-align:center}
+/* przebieg */
+.status{display:flex;gap:8px;align-items:center;font-size:.9rem;margin-bottom:8px}
+.dot{width:11px;height:11px;border-radius:50%;background:var(--accent);flex-shrink:0}
+.dot.running{background:#f59e0b}.dot.paused{background:#a78bfa}.dot.solved{background:var(--ok)}
+.dot.nosolution,.dot.limit,.dot.stopped,.dot.error{background:var(--bad)}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px}
+.stat{background:var(--chip);border-radius:6px;padding:6px 8px}
+.stat .l{font-size:.74rem;color:var(--muted)}
+.stat .v{font-weight:600;font-size:.98rem}
+#detail{margin-top:12px;font-size:.86rem}
+#detail p{margin-bottom:6px}
+table{border-collapse:collapse;width:100%;font-size:.82rem}
+th,td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{color:var(--muted);font-weight:600}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.tablewrap{overflow-x:auto;margin-top:10px}
+.mini{display:inline-grid;grid-template-columns:repeat(var(--n),auto);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:3px;vertical-align:middle}
+.mini span{width:15px;height:15px;font-size:9.5px;display:flex;align-items:center;justify-content:center;background:var(--card)}
+.mini span.z{background:var(--empty)}
+.mini span.hl{background:var(--hl);font-weight:700}
+.badge{display:inline-block;padding:1px 7px;border-radius:10px;font-size:.74rem;background:var(--chip)}
+.b-new,.b-todo{background:#d1fae5;color:#065f46}
+.b-better{background:#dbeafe;color:#1e40af}
+.b-cut{background:#ffedd5;color:#9a3412}
+.b-closed,.b-known,.b-onpath{background:var(--chip);color:var(--muted)}
+tr.st-closed td,tr.st-known td,tr.st-onpath td{opacity:.6}
+.openlist{display:flex;flex-wrap:wrap;gap:8px}
+.oitem{display:flex;gap:6px;align-items:center;background:var(--chip);padding:5px 7px;border-radius:6px;font-size:.78rem}
+.oitem.first{outline:2px solid var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.chip{font:inherit;font-size:.8rem;padding:2px 7px;border-radius:5px;background:var(--chip);border:1px solid transparent;color:var(--fg)}
+button.chip{cursor:pointer}
+.chip.active{border-color:var(--accent);background:var(--accent);color:#fff}
+#solSlider{flex:1;min-width:150px}
+.theory p{font-size:.88rem;margin-bottom:8px;max-width:95ch}
+summary{cursor:pointer}
+summary h2{display:inline}
+</style>
+</head>
+<body>
+<nav class="lang-bar" aria-label="Language / Język"><a href="./" class="lb-home">⌂ Home</a><span class="lb-sep">·</span><b aria-current="true">EN</b><span class="lb-sep">|</span><a href="pl/sliding-puzzle.html" hreflang="pl" lang="pl" data-lang="pl">PL</a></nav><style>.lang-bar{position:absolute;top:8px;right:14px;z-index:50;display:flex;gap:6px;align-items:center;font:600 12.5px/1 "Fira Sans","Segoe UI",system-ui,sans-serif;background:rgba(255,255,255,.85);color:#2b2b2b;border:1px solid #dddad3;border-radius:999px;padding:5px 11px}.lang-bar a{color:#c8102e;text-decoration:none}.lang-bar a:hover{text-decoration:underline}.lang-bar b{color:#2b2b2b}.lang-bar .lb-sep{color:#9a978f;font-weight:400}.lang-bar .lb-home{font-weight:500}@media (prefers-color-scheme:dark){.lang-bar{background:rgba(36,37,40,.9);color:#e9e7e2;border-color:#3a3b3f}.lang-bar b{color:#e9e7e2}.lang-bar a{color:#ff5a6e}}@media print{.lang-bar{display:none}}</style><script>document.querySelectorAll(".lang-bar [data-lang]").forEach(function(a){a.addEventListener("click",function(){try{localStorage.setItem("agents-lang",a.dataset.lang)}catch(e){}})});</script>
+<header class="top">
+  <h1>A* and IDA* on the sliding puzzle</h1>
+  <p>A teaching aid for heuristic state-space search. Watch the open list, how successors are evaluated, the IDA* thresholds, and how the heuristic affects the number of expanded states.</p>
+</header>
+
+<main class="layout">
+  <section class="card" id="cardControls">
+    <h2>Settings</h2>
+    <div class="grid2">
+      <label class="fld"><span>Size</span>
+        <select id="size"><option value="3">3×3</option><option value="4">4×4</option><option value="5">5×5</option></select></label>
+      <label class="fld"><span>Algorithm</span>
+        <select id="algo"><option value="astar">A*</option><option value="ida">IDA*</option><option value="wastar">Weighted A*</option></select></label>
+      <label class="fld full" id="weightFld"><span>Weight <i>w</i> in f = g + w·h (weighted A* only)</span>
+        <input type="number" id="weight" min="1" max="10" step="0.1" value="1.5"></label>
+      <label class="fld full"><span>Heuristic</span>
+        <select id="heur"><option value="manhattan">Manhattan</option><option value="hamming">Hamming</option><option value="lc">Manhattan + linear conflicts</option><option value="hstar">h* – perfect (3×3 only)</option></select></label>
+      <label class="fld full"><span>Mode</span>
+        <select id="mode"><option value="animate">Animation</option><option value="step">Step by step</option><option value="fast">Fast (no preview)</option></select></label>
+      <label class="fld full"><span>Animation speed: <b id="speedLbl"></b></span>
+        <input type="range" id="speed" min="0" max="100" value="40"></label>
+      <label class="fld full"><span>Limit on expanded states</span>
+        <input type="number" id="limit" min="1000" step="1000" value="1000000"></label>
+    </div>
+    <div class="btnrow">
+      <button id="btnStart" class="btn primary">▶ Start</button>
+      <button id="btnPause" class="btn">⏸ Pause</button>
+      <button id="btnStep" class="btn">⏭ Step</button>
+      <button id="btnStop" class="btn danger">■ Stop</button>
+    </div>
+
+    <h3>Initial configuration</h3>
+    <div class="btnrow">
+      <button id="btnShuffle" class="btn" title="k random moves from the goal state — the optimal solution has at most k moves">Shuffle</button>
+      <input type="number" id="shuffleK" min="1" max="500" value="20"><span class="muted small">random moves (k)</span>
+    </div>
+    <div class="btnrow">
+      <button id="btnRandom" class="btn">Random permutation</button>
+      <button id="btnGoal" class="btn">Goal state</button>
+    </div>
+    <div class="btnrow"><select id="examples"></select></div>
+    <label class="fld full" style="margin-top:8px"><span>Configuration (row by row, 0 = blank)</span>
+      <textarea id="txt" rows="5" spellcheck="false"></textarea></label>
+    <div class="btnrow"><button id="btnLoad" class="btn">Load configuration</button></div>
+    <div id="msg" class="warn" hidden></div>
+    <div id="parity" class="note"></div>
+    <div id="warn" class="warn" hidden></div>
+  </section>
+
+  <section class="card" id="cardBoard">
+    <h2 id="boardTitle">Initial configuration</h2>
+    <div class="boardWrap"><div id="board" class="board anim"></div></div>
+    <div id="nodeInfo" class="kv"></div>
+    <label class="chk"><input type="checkbox" id="showDist"> show Manhattan distance on tiles</label>
+    <p class="muted small" id="boardHint" style="margin-top:6px"></p>
+  </section>
+
+  <section class="card" id="cardRun">
+    <h2>Search progress</h2>
+    <div class="status"><span id="dot" class="dot"></span><span id="statusTxt"></span></div>
+    <div id="stats" class="stats"></div>
+    <div id="detail"></div>
+  </section>
+</main>
+
+<section class="card wide" id="cardSol" hidden>
+  <h2>Solution — <span id="solLen"></span></h2>
+  <div class="btnrow">
+    <button class="btn" id="solFirst" title="First">⏮</button>
+    <button class="btn" id="solPrev" title="Previous move (←)">◀</button>
+    <button class="btn" id="solPlay">▶ Play</button>
+    <button class="btn" id="solNext" title="Next move (→)">▶</button>
+    <button class="btn" id="solLast" title="Last">⏭</button>
+    <input type="range" id="solSlider" min="0" value="0">
+    <span id="solStep" class="small"></span>
+  </div>
+  <p id="solMove" class="small" style="margin-top:6px"></p>
+  <h3>Moves (tile and the direction it moves)</h3>
+  <div id="solList" class="chips"></div>
+  <div class="btnrow">
+    <button class="btn" id="solCopy">Copy moves</button>
+    <button class="btn" id="solClose">✕ Close preview (edit the board)</button>
+  </div>
+</section>
+
+<section class="card wide">
+  <h2>Run comparison</h2>
+  <p class="muted small">Every finished run adds a row. “Compare all” runs every combination (A*/IDA* × 3 heuristics, plus h* for 3×3) on the current configuration in fast mode. The same configuration always gets the same label.</p>
+  <div class="btnrow">
+    <button class="btn primary" id="btnCompare">Compare all</button>
+    <button class="btn" id="btnClear">Clear table</button>
+  </div>
+  <div class="tablewrap">
+    <table id="hist">
+      <thead><tr><th>Config.</th><th>Algorithm</th><th>Heuristic</th><th class="num">h(start)</th><th>Result</th>
+        <th class="num">Expanded</th><th class="num">Generated</th><th class="num">Memory (max)</th>
+        <th class="num">Time</th><th class="num">Length</th><th class="num">b*</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card wide">
+  <details>
+    <summary><h2>Cheat sheet</h2></summary>
+    <div class="theory" style="margin-top:8px">
+      <p><b>A*</b> expands the node on the open list with the lowest <i>f(n) = g(n) + h(n)</i>: g is the number of moves made, h is an estimate of the number of moves to the goal. Ties on f are broken in favour of the lower h. The goal test is performed when a node is <i>removed</i> from the open list — only then is the path to it known to be shortest.</p>
+      <p><b>Admissibility</b>: h(n) ≤ h*(n), where h* is the true cost to the goal. It guarantees that A* and IDA* return optimal solutions. <b>Consistency</b>: h(n) ≤ 1 + h(n′) for every successor n′ — then a state on the closed list never has to be reopened. All three heuristics here are consistent. All heuristics ignore the blank; counting it would make them inadmissible.</p>
+      <p><b>Hamming ≤ Manhattan ≤ Manhattan + linear conflicts ≤ h*.</b> Every misplaced tile needs at least one move (Hamming), and more precisely at least as many moves as its Manhattan distance. A linear conflict: two tiles are in their goal row (or column) but in reverse order — one of them must leave the line and come back, which adds 2 moves. A larger heuristic that is still admissible means fewer expanded states — check this in the comparison table.</p>
+      <p><b>IDA*</b> is depth-first search with a threshold on f. Nodes with f &gt; threshold are cut off; the smallest f among the cut-off nodes becomes the next threshold. Memory grows linearly with the solution depth, but the algorithm does not remember visited states (apart from the current path, which prevents cycles), so part of the work is repeated. For 4×4 and 5×5 it is usually the only feasible option — A* runs out of memory.</p>
+      <p><b>Weighted A*</b> (optional extension) uses f = g + w·h with w &gt; 1. It expands far fewer states, but gives up optimality: with a consistent heuristic the solution is at most w times longer than the optimum. Try w = 1.5–3 on a random 4×4 permutation.</p>
+      <p><b>The perfect heuristic h*</b> (3×3 only). The app runs a one-off breadth-first search backwards from the goal over all 181,440 reachable states and stores the exact distance of each to the goal, so h = h*. A* and IDA* then head straight for the goal: they expand only the d + 1 states on an optimal path, and b* is the smallest possible for the configuration. For an unsolvable configuration h*(start) = ∞, so the lack of a solution is detected immediately – by IDA* as well. This is the upper limit of heuristic quality: the whole cost of the search has been moved into precomputation. Pattern databases apply the same idea to subproblems of larger boards, for which a full table would be too large.</p>
+      <p><b>Counters.</b> Expanded states — for A*, the states removed from the open list and expanded; for IDA*, the states with f ≤ threshold that were expanded, summed over all iterations. Generated states — successors created (the initial state is not counted). The effective branching factor b* satisfies N + 1 = 1 + b* + (b*)² + … + (b*)<sup>d</sup>, where N is the number of generated states and d the solution length; the closer to 1, the better the heuristic.</p>
+      <p><b>Solvability.</b> An inversion is a pair of tiles (ignoring the blank) that appear in the opposite order to the goal when the board is read row by row. For an odd board size a configuration is solvable if and only if the number of inversions is even; for an even size, if and only if the number of inversions plus the row of the blank counted from the bottom (starting at 1) is odd. Exactly half of all configurations are reachable (for 3×3: 181,440 of 362,880) — the “Unsolvable” example shows A* exhausting that whole half.</p>
+      <p><b>Choosing test configurations.</b> A random 4×4 permutation needs about 53 moves on average, and a random 5×5 permutation about 100 — out of reach for optimal search in reasonable time. “Shuffle” applies k random moves to the goal state: the configuration is always solvable, its optimal solution has at most k moves, and k controls the difficulty.</p>
+      <p>Interactive introduction: <a href="https://www.redblobgames.com/pathfinding/a-star/introduction.html" target="_blank" rel="noopener">Red Blob Games — Introduction to A*</a>.</p>
+    </div>
+  </details>
+</section>
+
+<script>
+'use strict';
+// ===== CORE-START =====
+const P = { n: 3, N: 9, goal: null, goalKey: '', gr: null, gc: null, nb: null };
+let W = 1; // heuristic weight: f = g + W·h (W > 1 only for weighted A*)
+const keyOf = s => String.fromCharCode.apply(null, s);
+
+function setupSize(n) {
+  P.n = n; P.N = n * n;
+  P.goal = new Uint8Array(P.N);
+  for (let i = 0; i < P.N - 1; i++) P.goal[i] = i + 1;
+  P.goal[P.N - 1] = 0;
+  P.goalKey = keyOf(P.goal);
+  P.gr = new Int8Array(P.N); P.gc = new Int8Array(P.N);
+  for (let i = 0; i < P.N; i++) { const v = P.goal[i]; P.gr[v] = (i / n) | 0; P.gc[v] = i % n; }
+  // nb[b] — moves with the blank at position b; dir = direction in which the TILE moves
+  P.nb = [];
+  for (let b = 0; b < P.N; b++) {
+    const r = (b / n) | 0, c = b % n, l = [];
+    if (r > 0) l.push({ to: b - n, dir: 'D' });
+    if (r < n - 1) l.push({ to: b + n, dir: 'U' });
+    if (c > 0) l.push({ to: b - 1, dir: 'R' });
+    if (c < n - 1) l.push({ to: b + 1, dir: 'L' });
+    P.nb.push(l);
+  }
+}
+
+// --- heuristics ---
+function hHamming(s) {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) { const v = s[i]; if (v !== 0 && v !== P.goal[i]) h++; }
+  return h;
+}
+function hManhattan(s) {
+  const n = P.n; let h = 0;
+  for (let i = 0; i < s.length; i++) {
+    const v = s[i];
+    if (v) h += Math.abs(((i / n) | 0) - P.gr[v]) + Math.abs(i % n - P.gc[v]);
+  }
+  return h;
+}
+function lisLen(a) { // longest increasing subsequence (lines have ≤ 5 elements)
+  const k = a.length; if (k < 2) return k;
+  const d = new Array(k).fill(1); let best = 1;
+  for (let i = 1; i < k; i++) {
+    for (let j = 0; j < i; j++) if (a[j] < a[i] && d[j] + 1 > d[i]) d[i] = d[j] + 1;
+    if (d[i] > best) best = d[i];
+  }
+  return best;
+}
+// Manhattan + linear conflicts: in each line, the minimum number of tiles to remove
+// so that the rest are in the right order (= length − LIS); each adds 2 moves.
+function hLinear(s) {
+  const n = P.n; let h = hManhattan(s); const line = [];
+  for (let r = 0; r < n; r++) {
+    line.length = 0;
+    for (let c = 0; c < n; c++) { const v = s[r * n + c]; if (v && P.gr[v] === r) line.push(P.gc[v]); }
+    h += 2 * (line.length - lisLen(line));
+  }
+  for (let c = 0; c < n; c++) {
+    line.length = 0;
+    for (let r = 0; r < n; r++) { const v = s[r * n + c]; if (v && P.gc[v] === c) line.push(P.gr[v]); }
+    h += 2 * (line.length - lisLen(line));
+  }
+  return h;
+}
+// --- perfect heuristic h* for 3×3: BFS backwards from the goal over all 9!/2 = 181,440 reachable states ---
+const FACT9 = [1, 1, 2, 6, 24, 120, 720, 5040, 40320];
+let HSTAR = null;
+function permRank(s) { // Lehmer code: a bijection between permutations of 0..8 and 0..9!-1
+  let r = 0;
+  for (let i = 0; i < 9; i++) { let c = 0; const v = s[i]; for (let j = i + 1; j < 9; j++) if (s[j] < v) c++; r += c * FACT9[8 - i]; }
+  return r;
+}
+function buildHStar() {
+  const D = new Uint8Array(362880).fill(255); // 255 = unreachable from the goal
+  const q = [P.goal.slice()];
+  D[permRank(P.goal)] = 0;
+  for (let qi = 0; qi < q.length; qi++) {
+    const s = q[qi], d = D[permRank(s)], b = s.indexOf(0);
+    for (const m of P.nb[b]) {
+      const t = s.slice(); t[b] = t[m.to]; t[m.to] = 0;
+      const r = permRank(t);
+      if (D[r] === 255) { D[r] = d + 1; q.push(t); }
+    }
+  }
+  return D;
+}
+function hStar(s) {
+  if (P.n !== 3) return hLinear(s);
+  if (!HSTAR) HSTAR = buildHStar();
+  const d = HSTAR[permRank(s)];
+  return d === 255 ? Infinity : d;
+}
+const HEUR = { manhattan: hManhattan, hamming: hHamming, lc: hLinear, hstar: hStar };
+
+// --- nodes ---
+function makeRoot(s, hf) {
+  const h = hf(s);
+  return { s, b: s.indexOf(0), g: 0, h, f: W * h, parent: null, tile: 0, dir: null, key: keyOf(s) };
+}
+function expand(n, hf) {
+  const out = [];
+  for (const m of P.nb[n.b]) {
+    const s = n.s.slice(); const t = s[m.to];
+    s[n.b] = t; s[m.to] = 0;
+    const h = hf(s);
+    out.push({ s, b: m.to, g: n.g + 1, h, f: n.g + 1 + W * h, parent: n, tile: t, dir: m.dir, key: keyOf(s) });
+  }
+  return out;
+}
+function reconstruct(node) { const p = []; while (node) { p.push(node); node = node.parent; } return p.reverse(); }
+
+// --- priority queue (binary heap): min f, tie → min h, tie → newer ---
+class MinHeap {
+  constructor() { this.a = []; this.c = 0; }
+  get size() { return this.a.length; }
+  static less(x, y) { return x.f < y.f || (x.f === y.f && (x.h < y.h || (x.h === y.h && x.id > y.id))); }
+  push(x) {
+    x.id = this.c++; const a = this.a; a.push(x); let i = a.length - 1;
+    while (i > 0) { const p = (i - 1) >> 1; if (!MinHeap.less(a[i], a[p])) break; [a[i], a[p]] = [a[p], a[i]]; i = p; }
+  }
+  pop() {
+    const a = this.a, top = a[0], last = a.pop();
+    if (a.length) {
+      a[0] = last; let i = 0; const L = a.length;
+      for (;;) {
+        const l = 2 * i + 1, r = l + 1; let m = i;
+        if (l < L && MinHeap.less(a[l], a[m])) m = l;
+        if (r < L && MinHeap.less(a[r], a[m])) m = r;
+        if (m === i) break;
+        [a[i], a[m]] = [a[m], a[i]]; i = m;
+      }
+    }
+    return top;
+  }
+}
+
+// --- A* (generator: one yield = one node expansion) ---
+function* aStar(start, hf, ctx) {
+  const st = ctx.stats, open = new MinHeap(), best = new Map(), closed = new Set();
+  const root = makeRoot(start, hf);
+  if (root.h === Infinity) return null; // h*(start) = ∞: the goal is unreachable
+  open.push(root); best.set(root.key, 0); st.generated = 0; // the initial state is not a generated successor
+  ctx.open = open; ctx.best = best; ctx.closed = closed;
+  while (open.size) {
+    const n = open.pop();
+    if (closed.has(n.key) || n.g > best.get(n.key)) continue; // outdated entry (lazy deletion)
+    st.expanded++;
+    if (n.key === P.goalKey) return n;
+    closed.add(n.key);
+    const kids = expand(n, hf), info = ctx.detail ? [] : null;
+    for (const c of kids) {
+      let status;
+      if (closed.has(c.key)) status = 'closed';
+      else {
+        const old = best.get(c.key);
+        if (old !== undefined && old <= c.g) status = 'known';
+        else { status = old === undefined ? 'new' : 'better'; best.set(c.key, c.g); open.push(c); st.generated++; }
+      }
+      if (info) info.push({ node: c, status });
+    }
+    st.open = best.size - closed.size; st.closed = closed.size;
+    if (best.size > st.mem) st.mem = best.size;
+    yield { kind: 'expand', node: n, info };
+  }
+  return null;
+}
+
+// --- IDA* (iterative, explicit stack; the onPath set prevents cycles) ---
+function* idaStar(start, hf, ctx) {
+  const st = ctx.stats, root = makeRoot(start, hf);
+  let bound = root.h; st.generated = 0; // the initial state is not a generated successor
+  if (bound === Infinity) return null; // h*(start) = ∞: the goal is unreachable
+  for (;;) {
+    st.iteration++; st.bound = bound; let next = Infinity;
+    const stack = [{ node: root, kids: null, i: 0 }], onPath = new Set([root.key]);
+    yield { kind: 'iteration', node: root, bound };
+    while (stack.length) {
+      const top = stack[stack.length - 1], n = top.node;
+      if (top.kids === null) {
+        if (n.f > bound) {
+          if (n.f < next) next = n.f;
+          stack.pop(); onPath.delete(n.key);
+          if (ctx.detail) yield { kind: 'prune', node: n, bound };
+          continue;
+        }
+        st.expanded++;
+        if (n.key === P.goalKey) return n;
+        const kids = expand(n, hf), info = ctx.detail ? [] : null;
+        top.kids = [];
+        for (const c of kids) {
+          let status;
+          if (onPath.has(c.key)) status = 'onpath';
+          else { top.kids.push(c); st.generated++; status = c.f > bound ? 'cut' : 'todo'; }
+          if (info) info.push({ node: c, status });
+        }
+        st.depth = stack.length - 1;
+        if (stack.length > st.mem) st.mem = stack.length;
+        yield { kind: 'expand', node: n, info, bound };
+        continue;
+      }
+      if (top.i < top.kids.length) {
+        const c = top.kids[top.i++];
+        if (onPath.has(c.key)) continue;
+        onPath.add(c.key); stack.push({ node: c, kids: null, i: 0 });
+      } else { stack.pop(); onPath.delete(n.key); }
+    }
+    if (next === Infinity) return null;
+    bound = next;
+  }
+}
+
+// --- parity, generating configurations, b* ---
+function parityInfo(s) {
+  let inv = 0; const t = [];
+  for (const v of s) if (v) t.push(v);
+  for (let i = 0; i < t.length; i++) for (let j = i + 1; j < t.length; j++) if (t[i] > t[j]) inv++;
+  const rowFromBottom = P.n - Math.floor(s.indexOf(0) / P.n);
+  const solvable = P.n % 2 === 1 ? inv % 2 === 0 : (inv + rowFromBottom) % 2 === 1;
+  return { inv, rowFromBottom, solvable };
+}
+function randomPermutation() {
+  const s = new Uint8Array(P.N);
+  for (let i = 0; i < P.N; i++) s[i] = i;
+  for (let i = P.N - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = s[i]; s[i] = s[j]; s[j] = t; }
+  if (!parityInfo(s).solvable) { // swapping two tiles flips the parity
+    const idx = []; for (let i = 0; i < P.N && idx.length < 2; i++) if (s[i]) idx.push(i);
+    const t = s[idx[0]]; s[idx[0]] = s[idx[1]]; s[idx[1]] = t;
+  }
+  return s;
+}
+function shuffleFromGoal(k) {
+  const s = P.goal.slice(); let b = P.N - 1, prev = -1;
+  for (let i = 0; i < k; i++) {
+    const opts = P.nb[b].filter(m => m.to !== prev);
+    const m = opts[Math.floor(Math.random() * opts.length)];
+    s[b] = s[m.to]; s[m.to] = 0; prev = b; b = m.to;
+  }
+  return s;
+}
+// Shuffle that rejects configurations too close to the goal: k random moves can partly cancel out
+// (for 3×3 and k = 20 about 1 in 340 results is at most 4 moves from the goal, about 1 in 9,700 is the goal itself).
+// We require d ≥ ⌈k/2⌉ (3×3, exact d = h*) or Manhattan+LC ≥ ⌈k/3⌉ (larger boards).
+function shuffleAway(k) {
+  const need = Math.ceil(P.n === 3 ? k / 2 : k / 3);
+  let best = null, bestD = -1;
+  for (let t = 0; t < 200; t++) {
+    const s = shuffleFromGoal(k), d = P.n === 3 ? hStar(s) : hLinear(s);
+    if (d >= need) return s;
+    if (d > bestD) { best = s; bestD = d; }
+  }
+  return best;
+}
+function effBranch(N, d) {
+  if (!d) return null;
+  const target = N + 1;
+  const f = b => { let s = 1, p = 1; for (let i = 0; i < d; i++) { p *= b; s += p; if (s > 1e300) return Infinity; } return s; };
+  if (f(1) >= target) return 1;
+  let lo = 1, hi = Math.max(2, N);
+  for (let i = 0; i < 100; i++) { const m = (lo + hi) / 2; if (f(m) > target) hi = m; else lo = m; }
+  return (lo + hi) / 2;
+}
+// ===== CORE-END =====
+
+// ===== USER INTERFACE =====
+const $ = id => document.getElementById(id);
+const fmt = x => Number(x).toLocaleString('en-US');
+const fmtMs = ms => ms < 1000 ? ms.toFixed(ms < 10 ? 1 : 0) + ' ms' : (ms / 1000).toFixed(2) + ' s';
+const DIR = { U: { a: '↑', name: 'up' }, D: { a: '↓', name: 'down' }, L: { a: '←', name: 'left' }, R: { a: '→', name: 'right' } };
+const algoName = (a, w) => a === 'astar' ? 'A*' : a === 'ida' ? 'IDA*' : `Weighted A* (w = ${w})`;
+const isAStarLike = a => a !== 'ida';
+const HNAME = { manhattan: 'Manhattan', hamming: 'Hamming', lc: 'Manhattan + LC', hstar: 'h* (perfect)' };
+const DEFAULT_K = { 3: 20, 4: 30, 5: 24 };
+const STATUS = {
+  new: 'new → added to open list', better: 'shorter path → g updated', known: 'already on open list, g not better',
+  closed: 'on closed list — skipped', todo: 'f ≤ threshold → will be visited', cut: 'f > threshold → will be cut off',
+  onpath: 'already on current path (cycle) — skipped'
+};
+const STATE_TXT = {
+  idle: 'Ready — set the initial configuration and press Start', running: 'Searching…', paused: 'Paused',
+  solved: 'Optimal solution found', nosolution: 'No solution — the reachable state space is exhausted',
+  limit: 'Interrupted — the limit on expanded states was reached', stopped: 'Stopped',
+  error: 'Computation error (probably out of memory) — lower the limit or use IDA*'
+};
+const plural = k => k === 1 ? 'move' : 'moves';
+
+let start = null, sol = null, solTimer = null, history = [], tileEls = [], distEls = [];
+const labels = new Map();
+const R = { state: 'idle', gen: null, ctx: null, mode: 'animate', algo: 'astar', heur: 'manhattan', w: 1, startBoard: null,
+  startLabel: '', last: null, elapsed: 0, limit: 1000000, timer: null, queue: [], batch: false, batchTotal: 0 };
+
+const isBusy = () => R.state === 'running' || R.state === 'paused';
+const isLocked = () => isBusy() || R.batch; // a comparison in progress also locks the controls between runs
+function labelFor(s) { const k = P.n + ':' + keyOf(s); if (!labels.has(k)) labels.set(k, 'C' + (labels.size + 1)); return labels.get(k); }
+function readWeight() { const w = parseFloat($('weight').value); return isFinite(w) && w >= 1 ? Math.round(w * 10) / 10 : 1.5; }
+
+// --- search control ---
+function startSearch(opts = {}) {
+  stopTimers(); stopPlay();
+  R.algo = opts.algo || $('algo').value;
+  R.heur = opts.heur || $('heur').value;
+  R.mode = opts.mode || $('mode').value;
+  R.batch = !!opts.batch;
+  R.w = R.algo === 'wastar' ? readWeight() : 1;
+  W = R.w;
+  R.limit = Math.max(1, parseInt($('limit').value, 10) || 1000000);
+  R.startBoard = start.slice(); R.startLabel = labelFor(start);
+  R.ctx = { detail: R.mode !== 'fast', stats: { expanded: 0, generated: 0, open: 0, closed: 0, mem: 0, iteration: 0, bound: 0, depth: 0 } };
+  R.gen = (R.algo === 'ida' ? idaStar : aStar)(R.startBoard, HEUR[R.heur], R.ctx);
+  R.elapsed = 0; R.last = null; sol = null;
+  R.state = R.mode === 'step' ? 'paused' : 'running';
+  if (R.state === 'running') schedule(0);
+  renderAll();
+}
+function schedule(ms) { stopTimers(); R.timer = setTimeout(tick, ms); }
+function stopTimers() { if (R.timer) { clearTimeout(R.timer); R.timer = null; } }
+const delayMs = () => Math.round(1000 * Math.pow(0.001, +$('speed').value / 100));
+
+function tick() {
+  R.timer = null;
+  if (R.state !== 'running') return;
+  if (R.mode === 'fast') {
+    const end = performance.now() + 35; let done = false;
+    while (!done && performance.now() < end) done = advance();
+    if (!done) { renderAll(); schedule(0); }
+  } else if (!advance()) { renderAll(); schedule(delayMs()); }
+}
+function advance() {
+  const t = performance.now(); let r;
+  W = R.w;
+  try { r = R.gen.next(); }
+  catch (e) { console.error(e); R.elapsed += performance.now() - t; finish('error', null); return true; }
+  R.elapsed += performance.now() - t;
+  if (r.done) { finish(r.value ? 'solved' : 'nosolution', r.value); return true; }
+  R.last = r.value;
+  if (R.ctx.stats.expanded >= R.limit) { finish('limit', null); return true; }
+  return false;
+}
+function freeCtx() { if (R.ctx) { R.ctx.open = R.ctx.best = R.ctx.closed = null; } R.gen = null; }
+function finish(kind, node) {
+  stopTimers(); R.state = kind;
+  if (node) setSolution(reconstruct(node));
+  if (kind !== 'error') addHistory(kind, node);
+  freeCtx();
+  if (R.queue.length) { const next = R.queue.shift(); renderAll(); R.gapTimer = setTimeout(() => { R.gapTimer = null; startSearch(next); }, 30); }
+  else { R.batch = false; renderAll(); }
+}
+function stopSearch() { if (R.gapTimer) { clearTimeout(R.gapTimer); R.gapTimer = null; } R.queue = []; R.batch = false; stopTimers(); freeCtx(); R.state = 'stopped'; renderAll(); }
+function pauseResume() {
+  if (R.state === 'running') { R.state = 'paused'; stopTimers(); }
+  else if (R.state === 'paused') { R.state = 'running'; schedule(0); }
+  renderAll();
+}
+function stepOnce() {
+  if (!isBusy()) { $('mode').value = 'step'; startSearch({ mode: 'step' }); }
+  if (R.state !== 'paused') return;
+  if (!advance()) renderAll();
+}
+function compareAll() {
+  if (isLocked()) return;
+  R.queue = [];
+  for (const a of ['astar', 'ida']) for (const h of (P.n === 3 ? ['hamming', 'manhattan', 'lc', 'hstar'] : ['hamming', 'manhattan', 'lc'])) R.queue.push({ algo: a, heur: h, mode: 'fast', batch: true });
+  R.batchTotal = R.queue.length;
+  startSearch(R.queue.shift());
+}
+
+// --- initial configuration ---
+function setStart(s, opt = {}) {
+  start = s; sol = null; stopPlay();
+  if (!isBusy()) { R.state = 'idle'; R.last = null; R.ctx = null; }
+  writeText(); renderParity(opt.random); hideMsg(); renderAll();
+}
+function changeSize(n, newBoard = true) {
+  setupSize(n); buildBoard(); fillExamples();
+  if (n !== 3 && $('heur').value === 'hstar') $('heur').value = 'lc';
+  $('shuffleK').value = DEFAULT_K[n];
+  if (newBoard) setStart(shuffleAway(DEFAULT_K[n]));
+}
+function writeText() {
+  const w = String(P.N - 1).length, rows = [];
+  for (let r = 0; r < P.n; r++) rows.push(Array.from(start.slice(r * P.n, r * P.n + P.n), v => String(v).padStart(w)).join(' '));
+  $('txt').value = rows.join('\n');
+}
+function showMsg(t) { const m = $('msg'); m.textContent = t; m.hidden = false; }
+function hideMsg() { $('msg').hidden = true; }
+function loadText(raw) {
+  const nums = (raw ?? $('txt').value).trim().split(/[\s,;]+/).filter(Boolean).map(Number);
+  const n = Math.round(Math.sqrt(nums.length));
+  if (![3, 4, 5].includes(n) || n * n !== nums.length) return showMsg(`Got ${nums.length} numbers — 9, 16 or 25 are needed.`);
+  if (nums.some(x => !Number.isInteger(x) || x < 0 || x >= n * n) || new Set(nums).size !== nums.length)
+    return showMsg(`The configuration must contain every number from 0 to ${n * n - 1} exactly once.`);
+  if (n !== P.n) { $('size').value = n; changeSize(n, false); }
+  const s = Uint8Array.from(nums);
+  if (!parityInfo(s).solvable && !confirm('This configuration is unsolvable (wrong parity). Load it anyway?')) { writeText(); return; }
+  setStart(s);
+}
+function renderParity(fromRandom) {
+  const p = parityInfo(start);
+  const verdict = p.solvable ? '<span class="good">solvable</span>' : '<span class="bad">UNSOLVABLE</span>';
+  $('parity').innerHTML = P.n % 2
+    ? `Inversions: <b>${p.inv}</b> (${p.inv % 2 ? 'odd' : 'even'}) → configuration is ${verdict}.`
+    : `Inversions: <b>${p.inv}</b>, blank in row <b>${p.rowFromBottom}</b> from the bottom; sum ${p.inv + p.rowFromBottom} (${(p.inv + p.rowFromBottom) % 2 ? 'odd' : 'even'}) → configuration is ${verdict}.`;
+  if (P.n === 3 && p.solvable) { const d = hStar(start); $('parity').innerHTML += ` Optimal solution: <b>${d}</b> ${plural(d)}.`; }
+  const hm = hManhattan(start), w = $('warn'); let t = '';
+  if (!p.solvable) t = P.n === 3
+    ? 'A* will examine all 181,440 reachable states and report that there is no solution. IDA* cannot detect this and will stop at the limit.'
+    : 'For this size the state space is too large to exhaust — both algorithms will stop at the limit.';
+  else if (P.n >= 4 && hm >= 30) t = `Manhattan = ${hm}, so the solution has at least ${hm} moves. Optimal search will most likely hit the limit or run out of memory — try IDA* with Manhattan + LC, weighted A*, or shuffle with a smaller k.`
+    + (fromRandom ? ' Random 4×4 permutations need about 53 moves on average, 5×5 about 100.' : '');
+  w.textContent = t; w.hidden = !t;
+}
+function fillExamples() {
+  const ex = [['', 'Examples…']];
+  if (P.n === 3) {
+    ex.push(['1 2 3 4 5 6 0 7 8', 'Simple (2 moves)']);
+    ex.push(['1 2 3 0 4 6 7 5 8', 'Easy (3 moves)']);
+    ex.push(['8 6 7 2 5 4 3 0 1', 'Hardest 8-puzzle (31 moves)']);
+  }
+  const u = Array.from(P.goal); [u[P.N - 3], u[P.N - 2]] = [u[P.N - 2], u[P.N - 3]];
+  ex.push([u.join(' '), 'Unsolvable (two tiles swapped)']);
+  $('examples').innerHTML = ex.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+}
+
+// --- board ---
+function buildBoard() {
+  const b = $('board'); b.innerHTML = ''; b.style.setProperty('--n', P.n);
+  tileEls = [null]; distEls = [null];
+  for (let v = 1; v < P.N; v++) {
+    const t = document.createElement('div'); t.className = 'tile';
+    t.innerHTML = `<div class="face"><span class="num">${v}</span><span class="dist"></span></div>`;
+    t.addEventListener('click', () => onTileClick(v));
+    b.appendChild(t); tileEls.push(t); distEls.push(t.querySelector('.dist'));
+  }
+}
+function drawBoard(s, moved, anim) {
+  const b = $('board'); b.classList.toggle('anim', anim);
+  const n = P.n, show = $('showDist').checked;
+  for (let i = 0; i < s.length; i++) {
+    const v = s[i]; if (!v) continue;
+    const t = tileEls[v], r = (i / n) | 0, c = i % n;
+    t.style.transform = `translate(${c * 100}%, ${r * 100}%)`;
+    t.classList.toggle('ok', P.goal[i] === v);
+    t.classList.toggle('moved', v === moved);
+    const d = Math.abs(r - P.gr[v]) + Math.abs(c - P.gc[v]);
+    distEls[v].textContent = show && d ? d : '';
+  }
+}
+function onTileClick(v) {
+  if (isLocked() || sol) return;
+  const i = start.indexOf(v), b = start.indexOf(0), n = P.n;
+  if (Math.abs(((i / n) | 0) - ((b / n) | 0)) + Math.abs(i % n - b % n) !== 1) return;
+  const s = start.slice(); s[b] = v; s[i] = 0; setStart(s);
+}
+function currentView() {
+  if (!isBusy() && sol) {
+    const nd = sol.path[sol.idx];
+    return { s: nd.s, node: nd, moved: sol.idx ? nd.tile : 0, anim: true, title: `Solution — move ${sol.idx} / ${sol.path.length - 1}` };
+  }
+  if (isBusy() && R.last) {
+    const nd = R.last.node, k = R.last.kind;
+    const title = isAStarLike(R.algo) ? 'Node being expanded' : k === 'prune' ? 'Node cut off (f > threshold)' : k === 'iteration' ? 'New iteration starts' : 'Expanding a node on the path';
+    return { s: nd.s, node: nd, moved: nd.tile, anim: false, title };
+  }
+  return { s: start, node: null, moved: 0, anim: true, title: 'Initial configuration' };
+}
+
+// --- rendering ---
+function renderAll() { renderBoardView(); renderStatus(); renderStats(); renderDetail(); renderSolution(); renderButtons(); }
+
+const fmtF = x => Number.isInteger(x) ? String(x) : x.toFixed(1);
+const fFormula = () => R.w !== 1 ? `g + ${R.w}·h` : 'g + h';
+function renderBoardView() {
+  const v = currentView();
+  $('boardTitle').textContent = v.title;
+  drawBoard(v.s, v.moved, v.anim);
+  const hsv = P.n === 3 ? hStar(v.s) : null;
+  const hs = `h: Hamming <b>${hHamming(v.s)}</b> · Manhattan <b>${hManhattan(v.s)}</b> · Manhattan+LC <b>${hLinear(v.s)}</b>` + (hsv === null ? '' : ` · h* <b>${hsv === Infinity ? '∞' : hsv}</b>`);
+  const gf = v.node ? `<div>g = <b>${v.node.g}</b>, h = <b>${v.node.h}</b> (${HNAME[R.heur]}), f = ${fFormula()} = <b>${fmtF(v.node.f)}</b></div>` : '';
+  $('nodeInfo').innerHTML = gf + `<div class="muted">${hs}</div>`;
+  $('board').classList.toggle('locked', isLocked() || !!sol);
+  $('boardHint').textContent = isBusy() ? 'Search in progress — the board is locked.'
+    : sol ? 'Solution preview. Close the preview to edit the board.'
+    : 'Click a tile next to the blank to slide it (this changes the initial configuration). Green tiles are in their goal positions.';
+}
+function renderStatus() {
+  $('dot').className = 'dot ' + R.state;
+  let t = STATE_TXT[R.state];
+  if (R.state === 'solved' && sol && sol.path.length === 1) t = 'The initial configuration is already the goal state — nothing to search for';
+  if (R.state === 'solved' && R.w > 1) t = `Solution found — at most ${R.w} × the optimal length`;
+  if (R.batch || (R.batchTotal && R.queue.length)) {
+    const i = R.batchTotal - R.queue.length;
+    t = `Comparison ${i}/${R.batchTotal}: ${algoName(R.algo, R.w)} + ${HNAME[R.heur]} — ` + t;
+  } else if (R.ctx) t = `${algoName(R.algo, R.w)} + ${HNAME[R.heur]}: ` + t;
+  $('statusTxt').textContent = t;
+}
+function renderStats() {
+  const st = R.ctx ? R.ctx.stats : null;
+  const A = isAStarLike(R.ctx ? R.algo : $('algo').value);
+  const lenTip = R.w > 1 ? 'number of moves (not guaranteed optimal)' : 'minimal number of moves';
+  const v = x => st ? fmt(x) : '–';
+  const len = sol ? `${sol.path.length - 1} ${plural(sol.path.length - 1)}` : '–';
+  const items = A ? [
+    ['Expanded states', v(st && st.expanded), 'states removed from the open list and expanded'],
+    ['Generated states', v(st && st.generated), 'states added to the open list'],
+    ['Open list', v(st && st.open), 'states waiting to be expanded'],
+    ['Closed list', v(st && st.closed), 'states already expanded'],
+    ['Memory (max)', st ? fmt(st.mem) + ' states' : '–', 'maximum number of stored states'],
+    ['Computation time', st ? fmtMs(R.elapsed) : '–', 'excluding animation delays'],
+    ['Solution length', len, lenTip]
+  ] : [
+    ['Expanded states', v(st && st.expanded), 'states with f ≤ threshold, summed over iterations'],
+    ['Generated states', v(st && st.generated), 'successors created'],
+    ['Iteration', v(st && st.iteration), 'number of the current depth-first pass'],
+    ['Threshold on f', v(st && st.bound), 'current bound on f'],
+    ['Depth', v(st && st.depth), 'length of the current path'],
+    ['Memory (max)', st ? fmt(st.mem) + ' stack levels' : '–', 'maximum stack depth'],
+    ['Computation time', st ? fmtMs(R.elapsed) : '–', 'excluding animation delays'],
+    ['Solution length', len, lenTip]
+  ];
+  $('stats').innerHTML = items.map(([l, val, tip]) => `<div class="stat" title="${tip}"><div class="l">${l}</div><div class="v">${val}</div></div>`).join('');
+}
+function mini(s, hl) {
+  let h = `<div class="mini" style="--n:${P.n}">`;
+  for (const v of s) h += `<span class="${v === 0 ? 'z' : v === hl ? 'hl' : ''}">${v || ''}</span>`;
+  return h + '</div>';
+}
+function kidsTable(info) {
+  if (!info) return '<p class="muted">(details unavailable — the node was expanded in fast mode)</p>';
+  return `<table><thead><tr><th>Successor</th><th>Move</th><th class="num">g</th><th class="num">h</th><th class="num">f</th><th>Decision</th></tr></thead><tbody>` +
+    info.map(({ node: c, status }) => `<tr class="st-${status}"><td>${mini(c.s, c.tile)}</td><td>${c.tile} ${DIR[c.dir].a}</td><td class="num">${c.g}</td><td class="num">${c.h}</td><td class="num"><b>${fmtF(c.f)}</b></td><td><span class="badge b-${status}">${STATUS[status]}</span></td></tr>`).join('') +
+    '</tbody></table>';
+}
+function topOpen(k) {
+  const c = R.ctx; if (!c || !c.open) return [];
+  const a = c.open.a; if (a.length > 60000) return null;
+  const cmp = (p, q) => MinHeap.less(p, q) ? -1 : MinHeap.less(q, p) ? 1 : 0;
+  const top = [];
+  for (const x of a) {
+    if (c.closed.has(x.key) || x.g > c.best.get(x.key)) continue;
+    if (top.length < k || MinHeap.less(x, top[top.length - 1])) { top.push(x); top.sort(cmp); if (top.length > k) top.pop(); }
+  }
+  return top;
+}
+function renderDetail() {
+  const el = $('detail');
+  if (!isBusy()) {
+    el.innerHTML = R.state === 'idle'
+      ? '<p class="muted">Run an algorithm to see how it expands nodes. In “Step by step” mode, each press of “Step” performs one step of the algorithm and shows the decision taken for every successor.</p>'
+      : sol ? '<p class="muted">Done — you can browse the solution below.</p>' : '';
+    return;
+  }
+  if (R.mode === 'fast' && R.state === 'running') { el.innerHTML = '<p class="muted">Fast mode — step preview is off; the counters update live.</p>'; return; }
+  const e = R.last;
+  if (!e) { el.innerHTML = '<p class="muted">Press “Step” to start from the initial configuration.</p>'; return; }
+  let html = '';
+  if (isAStarLike(R.algo)) {
+    html += `<p><b>Step ${fmt(R.ctx.stats.expanded)}.</b> The node with the lowest f = ${fFormula()} = ${fmtF(e.node.f)} (g = ${e.node.g}, h = ${e.node.h}) was removed from the open list. It is not the goal, so it goes to the closed list and its successors are evaluated:</p>`;
+    html += kidsTable(e.info);
+    const top = topOpen(8);
+    html += '<h3>Open list — next candidates (by f, then h)</h3>';
+    html += top === null ? '<p class="muted">The list is too large to preview.</p>'
+      : top.length ? `<div class="openlist">${top.map((x, i) => `<div class="oitem${i ? '' : ' first'}">${mini(x.s, x.tile)}<div>${i ? '' : '<b>next</b><br>'}f=${fmtF(x.f)} g=${x.g} h=${x.h}</div></div>`).join('')}</div>`
+      : '<p class="muted">empty</p>';
+  } else {
+    if (e.kind === 'iteration') html += `<p><b>Iteration ${R.ctx.stats.iteration}.</b> Threshold: f ≤ <b>${e.bound}</b>. The depth-first search starts again from the initial configuration.</p>`;
+    else if (e.kind === 'prune') html += `<p><b>Cut-off.</b> f = ${e.node.f} &gt; threshold ${e.bound} — the node is not expanded. The smallest f among the cut-off nodes becomes the threshold of the next iteration.</p>`;
+    else html += `<p><b>Expanding</b> a node at depth ${e.node.g} (f = ${e.node.f} ≤ threshold ${e.bound}). Successors are visited depth-first, one by one:</p>` + kidsTable(e.info);
+    const path = reconstruct(e.node).slice(1);
+    html += `<h3>Current path from the start (${path.length} ${plural(path.length)})</h3><div class="chips">${path.length ? path.map(n => `<span class="chip">${n.tile}${DIR[n.dir].a}</span>`).join('') : '<span class="muted small">— initial configuration</span>'}</div>`;
+  }
+  el.innerHTML = html;
+}
+function renderButtons() {
+  const busy = isLocked();
+  $('btnStart').disabled = busy;
+  $('btnPause').disabled = !busy;
+  $('btnPause').textContent = R.state === 'paused' ? '▶ Resume' : '⏸ Pause';
+  $('btnStep').disabled = R.state === 'running' || R.batch;
+  $('btnStop').disabled = !busy;
+  for (const id of ['size', 'algo', 'heur', 'btnShuffle', 'shuffleK', 'btnRandom', 'btnGoal', 'examples', 'txt', 'btnLoad', 'btnCompare', 'limit'])
+    $(id).disabled = busy;
+  $('mode').disabled = R.batch;
+  $('heur').querySelector('[value=hstar]').disabled = P.n !== 3;
+  $('weight').disabled = busy || $('algo').value !== 'wastar';
+  $('weightFld').style.opacity = $('algo').value === 'wastar' ? '1' : '.5';
+}
+
+// --- solution ---
+function setSolution(path) {
+  sol = { path, idx: 0 };
+  const list = $('solList'); list.innerHTML = '';
+  if (path.length === 1) { list.innerHTML = '<span class="muted small">The initial configuration is already the goal state.</span>'; return; }
+  path.slice(1).forEach((n, i) => {
+    const b = document.createElement('button'); b.className = 'chip';
+    b.textContent = `${i + 1}. ${n.tile}${DIR[n.dir].a}`; b.title = `tile ${n.tile} ${DIR[n.dir].name}`;
+    b.onclick = () => { stopPlay(); sol.idx = i + 1; renderAll(); };
+    list.appendChild(b);
+  });
+}
+function renderSolution() {
+  const card = $('cardSol');
+  if (!sol || isBusy()) { card.hidden = true; return; }
+  card.hidden = false;
+  const L = sol.path.length - 1, nd = sol.path[sol.idx];
+  $('solLen').textContent = `${L} ${plural(L)} (${algoName(R.algo, R.w)} + ${HNAME[R.heur]})`;
+  $('solSlider').max = L; $('solSlider').value = sol.idx;
+  $('solStep').textContent = `move ${sol.idx} / ${L}`;
+  $('solMove').innerHTML = sol.idx ? `Move ${sol.idx}: tile <b>${nd.tile}</b> ${DIR[nd.dir].name} ${DIR[nd.dir].a}` + (sol.idx === L ? ' — <span class="good">goal state</span>' : '') : 'Initial configuration';
+  [...$('solList').children].forEach((c, i) => c.classList.toggle('active', i === sol.idx - 1));
+  $('solPlay').textContent = solTimer ? '⏸ Pause' : '▶ Play';
+}
+function stopPlay() { if (solTimer) { clearInterval(solTimer); solTimer = null; } }
+function togglePlay() {
+  if (!sol) return;
+  if (solTimer) { stopPlay(); renderAll(); return; }
+  const L = sol.path.length - 1; if (sol.idx >= L) sol.idx = 0;
+  solTimer = setInterval(() => { if (sol.idx >= L) { stopPlay(); renderAll(); return; } sol.idx++; renderAll(); }, 400);
+  renderAll();
+}
+function solGo(i) { if (!sol) return; stopPlay(); sol.idx = Math.max(0, Math.min(sol.path.length - 1, i)); renderAll(); }
+function copySolution() {
+  if (!sol) return;
+  const L = sol.path.length - 1;
+  const text = `Solution (${L} ${plural(L)}, ${algoName(R.algo, R.w)} + ${HNAME[R.heur]}):\n` +
+    sol.path.slice(1).map((n, i) => `${i + 1}. tile ${n.tile} ${DIR[n.dir].name}`).join('\n');
+  const done = () => { const b = $('solCopy'); b.textContent = 'Copied ✓'; setTimeout(() => b.textContent = 'Copy moves', 1500); };
+  const fallback = () => { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); done(); } catch (e) {} t.remove(); };
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+}
+
+// --- comparison table ---
+function addHistory(kind, node) {
+  const st = R.ctx.stats, len = node ? node.g : null;
+  history.push({ label: R.startLabel, n: P.n, startTxt: Array.from(R.startBoard).join(' '), algo: algoName(R.algo, R.w), heur: R.heur,
+    h0: HEUR[R.heur](R.startBoard), kind, exp: st.expanded, gen: st.generated, mem: st.mem,
+    memUnit: isAStarLike(R.algo) ? 'states' : 'levels', ms: R.elapsed, len, b: len ? effBranch(st.generated, len) : null });
+  renderHistory();
+}
+function renderHistory() {
+  const res = { solved: '<span class="good">✓ solved</span>', nosolution: 'no solution', limit: '<span class="bad">limit</span>' };
+  $('hist').tBodies[0].innerHTML = history.map(r => `<tr><td title="${r.startTxt}">${r.label} (${r.n}×${r.n})</td><td>${r.algo}</td><td>${HNAME[r.heur]}</td><td class="num">${r.h0 === Infinity ? '∞' : r.h0}</td><td>${res[r.kind]}</td><td class="num">${fmt(r.exp)}</td><td class="num">${fmt(r.gen)}</td><td class="num">${fmt(r.mem)} ${r.memUnit}</td><td class="num">${fmtMs(r.ms)}</td><td class="num">${r.len ?? '–'}</td><td class="num">${r.b ? r.b.toFixed(3) : '–'}</td></tr>`).join('')
+    || '<tr><td colspan="11" class="muted">No runs yet.</td></tr>';
+}
+
+// --- events ---
+$('btnStart').onclick = () => startSearch();
+$('btnPause').onclick = pauseResume;
+$('btnStep').onclick = stepOnce;
+$('btnStop').onclick = stopSearch;
+$('btnCompare').onclick = compareAll;
+$('btnClear').onclick = () => { history = []; renderHistory(); };
+$('size').onchange = e => changeSize(+e.target.value);
+$('algo').onchange = $('heur').onchange = () => { if (!isBusy()) { R.ctx = null; R.state = sol ? R.state : 'idle'; } renderAll(); };
+$('mode').onchange = e => {
+  if (!isBusy() || R.batch) return;
+  R.mode = e.target.value; R.ctx.detail = R.mode !== 'fast';
+  if (R.mode === 'step' && R.state === 'running') { R.state = 'paused'; stopTimers(); }
+  renderAll();
+};
+$('speed').oninput = () => { $('speedLbl').textContent = delayMs() + ' ms / step'; };
+$('btnShuffle').onclick = () => setStart(shuffleAway(Math.max(1, parseInt($('shuffleK').value, 10) || 1)));
+$('btnRandom').onclick = () => setStart(randomPermutation(), { random: true });
+$('btnGoal').onclick = () => setStart(P.goal.slice());
+$('btnLoad').onclick = () => loadText();
+$('examples').onchange = e => { const v = e.target.value; e.target.value = ''; if (v) loadText(v); };
+$('showDist').onchange = renderAll;
+$('solFirst').onclick = () => solGo(0);
+$('solPrev').onclick = () => solGo(sol.idx - 1);
+$('solNext').onclick = () => solGo(sol.idx + 1);
+$('solLast').onclick = () => solGo(sol.path.length - 1);
+$('solPlay').onclick = togglePlay;
+$('solSlider').oninput = e => solGo(+e.target.value);
+$('solCopy').onclick = copySolution;
+$('solClose').onclick = () => { stopPlay(); sol = null; R.state = 'idle'; renderAll(); };
+document.addEventListener('keydown', e => {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || !sol || isBusy()) return;
+  if (e.key === 'ArrowRight') { solGo(sol.idx + 1); e.preventDefault(); }
+  if (e.key === 'ArrowLeft') { solGo(sol.idx - 1); e.preventDefault(); }
+});
+
+// --- start ---
+$('speed').oninput();
+renderHistory();
+changeSize(3);
+</script>
+</body>
+</html>

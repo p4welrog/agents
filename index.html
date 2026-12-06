@@ -60,8 +60,10 @@ section.notes { border-top: 1px solid var(--line); padding: 22px 0 10px; display
 .notes p { margin: 0; font-size: 14.5px; color: var(--muted); }
 footer { padding: 18px 0 34px; font-size: 13px; color: var(--muted); }
 </style>
+<script>try{var l=localStorage.getItem("agents-lang");if(!l&&/^pl\b/i.test(navigator.language||""))location.replace("pl/")}catch(e){}</script>
 </head>
 <body>
+<nav class="lang-bar" aria-label="Language / Język"><b aria-current="true">EN</b><span class="lb-sep">|</span><a href="pl/" hreflang="pl" lang="pl" data-lang="pl">PL</a></nav><style>.lang-bar{position:absolute;top:8px;right:14px;z-index:50;display:flex;gap:6px;align-items:center;font:600 12.5px/1 "Fira Sans","Segoe UI",system-ui,sans-serif;background:rgba(255,255,255,.85);color:#2b2b2b;border:1px solid #dddad3;border-radius:999px;padding:5px 11px}.lang-bar a{color:#c8102e;text-decoration:none}.lang-bar a:hover{text-decoration:underline}.lang-bar b{color:#2b2b2b}.lang-bar .lb-sep{color:#9a978f;font-weight:400}.lang-bar .lb-home{font-weight:500}@media (prefers-color-scheme:dark){.lang-bar{background:rgba(36,37,40,.9);color:#e9e7e2;border-color:#3a3b3f}.lang-bar b{color:#e9e7e2}.lang-bar a{color:#ff5a6e}}@media print{.lang-bar{display:none}}</style><script>document.querySelectorAll(".lang-bar [data-lang]").forEach(function(a){a.addEventListener("click",function(){try{localStorage.setItem("agents-lang",a.dataset.lang)}catch(e){}})});</script>
 <div class="wrap">
   <header>
     <div class="course">AI Agents in Practice · SWPS University</div>
@@ -74,7 +76,7 @@ footer { padding: 18px 0 34px; font-size: 13px; color: var(--muted); }
     </ul>
   </header>
 
-  <main class="grid">
+  <style>.xh{font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600;margin:6px 0 12px}.xsec{padding-bottom:26px}.xcard{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:16px 18px;display:flex;flex-direction:column;gap:8px}.xcard h3{margin:0;font-size:20px;font-weight:600}.xcard p{margin:0;font-size:15px}.xlec{flex-direction:row;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}.xlec>div{flex:1 1 420px;display:flex;flex-direction:column;gap:6px}.xgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}.xlinks{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:auto;padding-top:6px;font-size:14px}.xlinks a{color:var(--accent);text-decoration:none;font-weight:500}.xbtn{display:inline-block;background:var(--accent);color:#fff!important;border-radius:8px;padding:7px 14px;text-decoration:none;font-weight:600;font-size:14px}.xbtn:hover{filter:brightness(1.08)}.xnote{font-size:14px;color:var(--muted);margin:12px 0 0}</style><section class="xsec"><h2 class="xh">1 · Lecture</h2><div class="xcard xlec"><div><h3>Intelligent agents</h3><p>Slides of the first lecture: agents and environments, rationality, PEAS, types of environments, agent architectures, learning agents, from GOFAI to LLM agents.</p></div><a class="xbtn" href="files/lecture.pdf">Slides (PDF) ↓</a></div></section><h2 class="xh">2 · Lab: six interactive exercises</h2><main class="grid">
     <a class="card" href="vacuum-world.html">
       <div class="pic" aria-hidden="true"><svg viewBox="0 0 200 104"><rect x="10" y="12" width="90" height="80" fill="#f3f1ea" stroke="#2b2b2b" stroke-width="2"/><rect x="100" y="12" width="90" height="80" fill="#f3f1ea" stroke="#2b2b2b" stroke-width="2"/><text x="18" y="32" font-size="15" font-weight="600" fill="#2b2b2b">A</text><text x="108" y="32" font-size="15" font-weight="600" fill="#2b2b2b">B</text><circle cx="58" cy="50" r="18" fill="#3d3d3d"/><circle cx="65" cy="43" r="3.5" fill="#7fd3ff"/><rect x="42" y="68" width="32" height="4" fill="#c8102e"/><g fill="#9a6a38"><circle cx="145" cy="72" r="5"/><circle cx="156" cy="68" r="4"/><circle cx="135" cy="68" r="4"/><circle cx="150" cy="80" r="3.5"/></g></svg></div>
       <div class="txt"><span class="no">1 · AGENTS &amp; RATIONALITY</span><h2>Vacuum World Lab</h2>
@@ -124,7 +126,7 @@ footer { padding: 18px 0 34px; font-size: 13px; color: var(--muted); }
     </a>
   </main>
 
-  <section class="notes">
+  <section class="xsec"><h2 class="xh">3 · Workshops: Assignments 1–3</h2><div class="xgrid"><div class="xcard"><span class="no">ASSIGNMENT 1</span><h3>Knight's tour</h3><p>Backtracking search with Warnsdorff’s heuristic, step by step.</p><div class="xlinks"><a class="xbtn" href="knights-tour.html">Open the app →</a><a href="files/assignment-1.pdf">Assignment (PDF) ↓</a></div></div><div class="xcard"><span class="no">ASSIGNMENT 2</span><h3>Sliding puzzle</h3><p>A* and IDA* with different heuristics: compare the expanded nodes.</p><div class="xlinks"><a class="xbtn" href="sliding-puzzle.html">Open the app →</a><a href="files/assignment-2.pdf">Assignment (PDF) ↓</a></div></div><div class="xcard"><span class="no">ASSIGNMENT 3</span><h3>Tic-tac-toe</h3><p>Minimax with alpha–beta pruning on boards of different sizes.</p><div class="xlinks"><a class="xbtn" href="tic-tac-toe.html">Open the app →</a><a href="files/assignment-3.pdf">Assignment (PDF) ↓</a></div></div></div></section><section class="notes">
     <div><h3>Suggested order</h3><p>Follow the numbers: they match the order of the lecture. Each tool also works on its own.</p></div>
     <div><h3>How to work</h3><p>Before you press Run or Check, predict the result. The surprises are where the learning is.</p></div>
     <div><h3>Reading</h3><p>Russell &amp; Norvig, <i>Artificial Intelligence: A Modern Approach</i> (4th ed.), chapter 2 “Intelligent Agents”.</p></div>

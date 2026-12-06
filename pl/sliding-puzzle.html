@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A* i IDA* — przesuwana układanka</title>
+<style>
+:root{
+  --bg:#f4f6f9;--card:#fff;--fg:#1f2430;--muted:#667085;--line:#e2e6ec;
+  --accent:#2f6fde;--accent-h:#1f55b8;--tile:#2f6fde;--ok:#15934a;--empty:#e4e8ee;
+  --chip:#eef2f8;--warn:#9a4a00;--warn-bg:#fff4e0;--bad:#c42020;--good:#15803d;--hl:#fde68a;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#11141a;--card:#1a1f28;--fg:#e6e8ec;--muted:#98a2b3;--line:#2c3340;
+    --accent:#5b8ff0;--accent-h:#7aa5f5;--tile:#3a6bd0;--ok:#1f9a55;--empty:#252c38;
+    --chip:#252c38;--warn:#f3b65a;--warn-bg:#35270f;--bad:#f06a6a;--good:#4ade80;--hl:#a97b12;}
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--fg);line-height:1.45;padding:16px}
+a{color:var(--accent)}
+header.top{max-width:1400px;margin:0 auto 16px}
+header.top h1{font-size:1.5rem}
+header.top p{color:var(--muted);font-size:.92rem}
+h2{font-size:1.08rem;margin-bottom:.6rem}
+h3{font-size:.92rem;margin:.9rem 0 .4rem}
+.layout{display:grid;gap:16px;grid-template-columns:300px minmax(280px,1fr) minmax(330px,1.25fr);max-width:1400px;margin:0 auto;align-items:start}
+@media(max-width:1150px){.layout{grid-template-columns:300px 1fr}#cardRun{grid-column:1/-1}}
+@media(max-width:720px){.layout{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.wide{max-width:1400px;margin:16px auto 0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fld{display:flex;flex-direction:column;gap:3px;font-size:.85rem}
+.fld.full{grid-column:1/-1}
+.fld>span{color:var(--muted)}
+select,input[type=number],textarea{font:inherit;font-size:.9rem;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);width:100%}
+textarea{font-family:ui-monospace,Consolas,monospace;resize:vertical}
+input[type=range]{width:100%}
+#shuffleK{width:70px}
+.btnrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.btn{font:inherit;font-size:.86rem;padding:6px 11px;border-radius:6px;border:1px solid var(--line);background:var(--chip);color:var(--fg);cursor:pointer}
+.btn:hover:not(:disabled){border-color:var(--accent)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover:not(:disabled){background:var(--accent-h)}
+.btn.danger{color:var(--bad)}
+.muted{color:var(--muted)}
+.small{font-size:.82rem}
+.note{font-size:.82rem;margin-top:8px;color:var(--muted)}
+.good{color:var(--good);font-weight:600}
+.bad{color:var(--bad);font-weight:600}
+.warn{font-size:.82rem;background:var(--warn-bg);color:var(--warn);padding:7px 9px;border-radius:6px;margin-top:8px}
+.chk{display:flex;gap:6px;align-items:center;font-size:.85rem;margin-top:8px}
+/* plansza */
+.boardWrap{display:flex;justify-content:center}
+.board{--n:3;position:relative;width:min(100%,420px);aspect-ratio:1;background:var(--empty);border-radius:10px;container-type:inline-size}
+.tile{position:absolute;left:0;top:0;width:calc(100% / var(--n));height:calc(100% / var(--n));padding:3px;cursor:pointer}
+.board.anim .tile{transition:transform .18s ease}
+.board.locked .tile{cursor:default}
+.face{position:relative;width:100%;height:100%;border-radius:7px;background:var(--tile);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:24px;font-size:calc(38cqw / var(--n));box-shadow:inset 0 -3px 0 rgba(0,0,0,.2);user-select:none}
+.tile.ok .face{background:var(--ok)}
+.tile.moved .face{outline:3px solid #f59e0b;outline-offset:-3px}
+.dist{position:absolute;top:3px;right:5px;font-size:12px;font-size:calc(13cqw / var(--n));font-weight:600;background:rgba(0,0,0,.28);border-radius:4px;padding:0 4px}
+.dist:empty{display:none}
+.kv{font-size:.85rem;margin-top:10px;display:flex;flex-direction:column;gap:2px;text-align:center}
+/* przebieg */
+.status{display:flex;gap:8px;align-items:center;font-size:.9rem;margin-bottom:8px}
+.dot{width:11px;height:11px;border-radius:50%;background:var(--accent);flex-shrink:0}
+.dot.running{background:#f59e0b}.dot.paused{background:#a78bfa}.dot.solved{background:var(--ok)}
+.dot.nosolution,.dot.limit,.dot.stopped,.dot.error{background:var(--bad)}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px}
+.stat{background:var(--chip);border-radius:6px;padding:6px 8px}
+.stat .l{font-size:.74rem;color:var(--muted)}
+.stat .v{font-weight:600;font-size:.98rem}
+#detail{margin-top:12px;font-size:.86rem}
+#detail p{margin-bottom:6px}
+table{border-collapse:collapse;width:100%;font-size:.82rem}
+th,td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{color:var(--muted);font-weight:600}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.tablewrap{overflow-x:auto;margin-top:10px}
+.mini{display:inline-grid;grid-template-columns:repeat(var(--n),auto);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:3px;vertical-align:middle}
+.mini span{width:15px;height:15px;font-size:9.5px;display:flex;align-items:center;justify-content:center;background:var(--card)}
+.mini span.z{background:var(--empty)}
+.mini span.hl{background:var(--hl);font-weight:700}
+.badge{display:inline-block;padding:1px 7px;border-radius:10px;font-size:.74rem;background:var(--chip)}
+.b-new,.b-todo{background:#d1fae5;color:#065f46}
+.b-better{background:#dbeafe;color:#1e40af}
+.b-cut{background:#ffedd5;color:#9a3412}
+.b-closed,.b-known,.b-onpath{background:var(--chip);color:var(--muted)}
+tr.st-closed td,tr.st-known td,tr.st-onpath td{opacity:.6}
+.openlist{display:flex;flex-wrap:wrap;gap:8px}
+.oitem{display:flex;gap:6px;align-items:center;background:var(--chip);padding:5px 7px;border-radius:6px;font-size:.78rem}
+.oitem.first{outline:2px solid var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.chip{font:inherit;font-size:.8rem;padding:2px 7px;border-radius:5px;background:var(--chip);border:1px solid transparent;color:var(--fg)}
+button.chip{cursor:pointer}
+.chip.active{border-color:var(--accent);background:var(--accent);color:#fff}
+#solSlider{flex:1;min-width:150px}
+.theory p{font-size:.88rem;margin-bottom:8px;max-width:95ch}
+summary{cursor:pointer}
+summary h2{display:inline}
+</style>
+</head>
+<body>
+<nav class="lang-bar" aria-label="Language / Język"><a href="./" class="lb-home">⌂ Strona główna</a><span class="lb-sep">·</span><a href="../sliding-puzzle.html" hreflang="en" lang="en" data-lang="en">EN</a><span class="lb-sep">|</span><b aria-current="true">PL</b></nav><style>.lang-bar{position:absolute;top:8px;right:14px;z-index:50;display:flex;gap:6px;align-items:center;font:600 12.5px/1 "Fira Sans","Segoe UI",system-ui,sans-serif;background:rgba(255,255,255,.85);color:#2b2b2b;border:1px solid #dddad3;border-radius:999px;padding:5px 11px}.lang-bar a{color:#c8102e;text-decoration:none}.lang-bar a:hover{text-decoration:underline}.lang-bar b{color:#2b2b2b}.lang-bar .lb-sep{color:#9a978f;font-weight:400}.lang-bar .lb-home{font-weight:500}@media (prefers-color-scheme:dark){.lang-bar{background:rgba(36,37,40,.9);color:#e9e7e2;border-color:#3a3b3f}.lang-bar b{color:#e9e7e2}.lang-bar a{color:#ff5a6e}}@media print{.lang-bar{display:none}}</style><script>document.querySelectorAll(".lang-bar [data-lang]").forEach(function(a){a.addEventListener("click",function(){try{localStorage.setItem("agents-lang",a.dataset.lang)}catch(e){}})});</script>
+<header class="top">
+  <h1>A* i IDA* na przesuwanej układance</h1>
+  <p>Pomoc dydaktyczna: przeszukiwanie przestrzeni stanów z heurystyką. Obserwuj listę otwartą, ocenę następników, progi IDA* i wpływ heurystyki na liczbę rozwiniętych stanów.</p>
+</header>
+
+<main class="layout">
+  <section class="card" id="cardControls">
+    <h2>Ustawienia</h2>
+    <div class="grid2">
+      <label class="fld"><span>Rozmiar</span>
+        <select id="size"><option value="3">3×3</option><option value="4">4×4</option><option value="5">5×5</option></select></label>
+      <label class="fld"><span>Algorytm</span>
+        <select id="algo"><option value="astar">A*</option><option value="ida">IDA*</option><option value="wastar">Ważony A*</option></select></label>
+      <label class="fld full" id="weightFld"><span>Waga <i>w</i> w f = g + w·h (tylko ważony A*)</span>
+        <input type="number" id="weight" min="1" max="10" step="0.1" value="1.5"></label>
+      <label class="fld full"><span>Heurystyka</span>
+        <select id="heur"><option value="manhattan">Manhattan</option><option value="hamming">Hamming</option><option value="lc">Manhattan + konflikty liniowe</option><option value="hstar">h* – idealna (tylko 3×3)</option></select></label>
+      <label class="fld full"><span>Tryb</span>
+        <select id="mode"><option value="animate">Animacja</option><option value="step">Krok po kroku</option><option value="fast">Szybko (bez podglądu)</option></select></label>
+      <label class="fld full"><span>Tempo animacji: <b id="speedLbl"></b></span>
+        <input type="range" id="speed" min="0" max="100" value="40"></label>
+      <label class="fld full"><span>Limit rozwiniętych stanów</span>
+        <input type="number" id="limit" min="1000" step="1000" value="1000000"></label>
+    </div>
+    <div class="btnrow">
+      <button id="btnStart" class="btn primary">▶ Start</button>
+      <button id="btnPause" class="btn">⏸ Pauza</button>
+      <button id="btnStep" class="btn">⏭ Krok</button>
+      <button id="btnStop" class="btn danger">■ Stop</button>
+    </div>
+
+    <h3>Stan początkowy</h3>
+    <div class="btnrow">
+      <button id="btnShuffle" class="btn" title="Losowe ruchy od stanu docelowego — optymalne rozwiązanie ma co najwyżej tyle ruchów">Przetasuj</button>
+      <input type="number" id="shuffleK" min="1" max="500" value="20"><span class="muted small">ruchów</span>
+    </div>
+    <div class="btnrow">
+      <button id="btnRandom" class="btn">Losowa permutacja</button>
+      <button id="btnGoal" class="btn">Stan docelowy</button>
+    </div>
+    <div class="btnrow"><select id="examples"></select></div>
+    <label class="fld full" style="margin-top:8px"><span>Układ (wierszami, 0 = puste pole)</span>
+      <textarea id="txt" rows="5" spellcheck="false"></textarea></label>
+    <div class="btnrow"><button id="btnLoad" class="btn">Wczytaj układ</button></div>
+    <div id="msg" class="warn" hidden></div>
+    <div id="parity" class="note"></div>
+    <div id="warn" class="warn" hidden></div>
+  </section>
+
+  <section class="card" id="cardBoard">
+    <h2 id="boardTitle">Stan początkowy</h2>
+    <div class="boardWrap"><div id="board" class="board anim"></div></div>
+    <div id="nodeInfo" class="kv"></div>
+    <label class="chk"><input type="checkbox" id="showDist"> pokaż odległość Manhattan na kafelkach</label>
+    <p class="muted small" id="boardHint" style="margin-top:6px"></p>
+  </section>
+
+  <section class="card" id="cardRun">
+    <h2>Przebieg przeszukiwania</h2>
+    <div class="status"><span id="dot" class="dot"></span><span id="statusTxt"></span></div>
+    <div id="stats" class="stats"></div>
+    <div id="detail"></div>
+  </section>
+</main>
+
+<section class="card wide" id="cardSol" hidden>
+  <h2>Rozwiązanie — <span id="solLen"></span></h2>
+  <div class="btnrow">
+    <button class="btn" id="solFirst" title="Początek">⏮</button>
+    <button class="btn" id="solPrev" title="Poprzedni ruch (←)">◀</button>
+    <button class="btn" id="solPlay">▶ Odtwórz</button>
+    <button class="btn" id="solNext" title="Następny ruch (→)">▶</button>
+    <button class="btn" id="solLast" title="Koniec">⏭</button>
+    <input type="range" id="solSlider" min="0" value="0">
+    <span id="solStep" class="small"></span>
+  </div>
+  <p id="solMove" class="small" style="margin-top:6px"></p>
+  <h3>Lista kroków (kafelek i kierunek jego ruchu)</h3>
+  <div id="solList" class="chips"></div>
+  <div class="btnrow">
+    <button class="btn" id="solCopy">Kopiuj listę kroków</button>
+    <button class="btn" id="solClose">✕ Zamknij podgląd (edycja planszy)</button>
+  </div>
+</section>
+
+<section class="card wide">
+  <h2>Porównanie uruchomień</h2>
+  <p class="muted small">Każde zakończone uruchomienie dopisuje wiersz. „Porównaj wszystkie” uruchamia wszystkie kombinacje (A*/IDA* × 3 heurystyki, dla 3×3 także h*) na bieżącym układzie w trybie szybkim. Ten sam układ ma tę samą etykietę.</p>
+  <div class="btnrow">
+    <button class="btn primary" id="btnCompare">Porównaj wszystkie</button>
+    <button class="btn" id="btnClear">Wyczyść tabelę</button>
+  </div>
+  <div class="tablewrap">
+    <table id="hist">
+      <thead><tr><th>Układ</th><th>Algorytm</th><th>Heurystyka</th><th class="num">h(start)</th><th>Wynik</th>
+        <th class="num">Rozwinięte</th><th class="num">Wygenerowane</th><th class="num">Pamięć (max)</th>
+        <th class="num">Czas</th><th class="num">Długość</th><th class="num">b*</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card wide">
+  <details>
+    <summary><h2>Ściągawka</h2></summary>
+    <div class="theory" style="margin-top:8px">
+      <p><b>A*</b> rozwija węzeł z listy otwartej o najmniejszym <i>f(n) = g(n) + h(n)</i>: g — liczba wykonanych ruchów, h — oszacowanie liczby ruchów do celu. Przy remisie f wybierany jest węzeł o mniejszym h. Test celu wykonywany jest przy <i>wyjęciu</i> węzła z listy otwartej — dopiero wtedy wiadomo, że ścieżka do niego jest najkrótsza.</p>
+      <p><b>Dopuszczalność</b>: h(n) ≤ h*(n), gdzie h* to rzeczywisty koszt dojścia do celu. Gwarantuje optymalność A* i IDA*. <b>Spójność</b>: h(n) ≤ 1 + h(n′) dla każdego następnika n′ — wtedy stanu z listy zamkniętej nie trzeba otwierać ponownie. Wszystkie trzy heurystyki są spójne.</p>
+      <p><b>Hamming ≤ Manhattan ≤ Manhattan + konflikty liniowe ≤ h*.</b> Każdy kafelek poza miejscem wymaga co najmniej jednego ruchu (Hamming), a dokładniej — co najmniej tylu, ile wynosi jego odległość w metryce miejskiej (Manhattan). Konflikt liniowy: dwa kafelki stoją w swoim docelowym wierszu (kolumnie), ale w odwrotnej kolejności — jeden musi zejść z linii i wrócić, co daje +2 ruchy. Heurystyka większa, a wciąż dopuszczalna, oznacza mniej rozwiniętych stanów — sprawdź w tabeli porównania.</p>
+      <p><b>IDA*</b> to przeszukiwanie w głąb z progiem na f. Węzły z f &gt; próg są odcinane; najmniejsze odcięte f staje się progiem następnej iteracji. Pamięć rośnie liniowo z głębokością rozwiązania, ale algorytm nie pamięta odwiedzonych stanów (poza bieżącą ścieżką, co zapobiega cyklom), więc część pracy wykonuje wielokrotnie. Dla 4×4 i 5×5 jest zwykle jedynym wykonalnym wariantem — A* wyczerpuje pamięć.</p>
+      <p><b>Ważony A*</b> (rozszerzenie nieobowiązkowe) używa f = g + w·h dla w &gt; 1. Rozwija znacznie mniej stanów, ale rezygnuje z optymalności: przy heurystyce spójnej rozwiązanie jest najwyżej w razy dłuższe od optymalnego. Wypróbuj w = 1,5–3 na losowej permutacji 4×4.</p>
+      <p><b>Heurystyka idealna h*</b> (tylko 3×3). Aplikacja wykonuje jednorazowo BFS wstecz od celu po wszystkich 181 440 osiągalnych stanach i zapamiętuje dokładną odległość każdego z nich do celu, więc h = h*. A* i IDA* idą wtedy prosto do celu: rozwijają tylko d + 1 stanów leżących na ścieżce optymalnej, a b* jest najmniejsze możliwe dla danego układu. Dla układu nierozwiązywalnego h*(start) = ∞, więc brak rozwiązania jest wykrywany natychmiast – także przez IDA*. To górna granica jakości heurystyki: cały koszt przeszukiwania przeniesiono na obliczenia wstępne. Tę samą ideę bazy wzorców stosują do podproblemów większych plansz, dla których pełna tablica byłaby za duża.</p>
+      <p><b>Liczniki.</b> Rozwinięte stany — w A* stany wyjęte z listy otwartej, w IDA* stany z f ≤ próg (suma po wszystkich iteracjach). Wygenerowane stany — utworzone następniki (stanu początkowego nie liczymy). Efektywny współczynnik rozgałęzienia b* spełnia N + 1 = 1 + b* + (b*)² + … + (b*)<sup>d</sup>, gdzie N — liczba wygenerowanych stanów, d — długość rozwiązania; im bliżej 1, tym lepsza heurystyka.</p>
+      <p><b>Rozwiązywalność.</b> Inwersja to para kafelków (bez pustego pola) w kolejności odwrotnej niż w celu. Dla nieparzystego rozmiaru układ jest rozwiązywalny, gdy liczba inwersji jest parzysta; dla parzystego — gdy suma inwersji i numeru wiersza pustego pola liczonego od dołu (od 1) jest nieparzysta. Osiągalna jest dokładnie połowa układów (dla 3×3: 181 440 z 362 880) — przykład „Nierozwiązywalny” pokazuje, jak A* przegląda całą tę połowę.</p>
+      <p><b>Wybór układów testowych.</b> Losowa permutacja 4×4 wymaga średnio ok. 53 ruchów, a 5×5 ok. 100, co jest poza zasięgiem optymalnego przeszukiwania w rozsądnym czasie. „Przetasuj” wykonuje k losowych ruchów od stanu docelowego: układ jest zawsze rozwiązywalny, jego optymalne rozwiązanie ma co najwyżej k ruchów, a k reguluje trudność.</p>
+      <p>Interaktywne wprowadzenie: <a href="https://www.redblobgames.com/pathfinding/a-star/introduction.html" target="_blank" rel="noopener">Red Blob Games — Introduction to A*</a>.</p>
+    </div>
+  </details>
+</section>
+
+<script>
+'use strict';
+// ===== CORE-START =====
+const P = { n: 3, N: 9, goal: null, goalKey: '', gr: null, gc: null, nb: null };
+let W = 1; // waga heurystyki: f = g + W·h (W > 1 tylko w ważonym A*)
+const keyOf = s => String.fromCharCode.apply(null, s);
+
+function setupSize(n) {
+  P.n = n; P.N = n * n;
+  P.goal = new Uint8Array(P.N);
+  for (let i = 0; i < P.N - 1; i++) P.goal[i] = i + 1;
+  P.goal[P.N - 1] = 0;
+  P.goalKey = keyOf(P.goal);
+  P.gr = new Int8Array(P.N); P.gc = new Int8Array(P.N);
+  for (let i = 0; i < P.N; i++) { const v = P.goal[i]; P.gr[v] = (i / n) | 0; P.gc[v] = i % n; }
+  // nb[b] — ruchy przy pustym polu na pozycji b; dir = kierunek ruchu KAFELKA
+  P.nb = [];
+  for (let b = 0; b < P.N; b++) {
+    const r = (b / n) | 0, c = b % n, l = [];
+    if (r > 0) l.push({ to: b - n, dir: 'D' });
+    if (r < n - 1) l.push({ to: b + n, dir: 'U' });
+    if (c > 0) l.push({ to: b - 1, dir: 'R' });
+    if (c < n - 1) l.push({ to: b + 1, dir: 'L' });
+    P.nb.push(l);
+  }
+}
+
+// --- heurystyki ---
+function hHamming(s) {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) { const v = s[i]; if (v !== 0 && v !== P.goal[i]) h++; }
+  return h;
+}
+function hManhattan(s) {
+  const n = P.n; let h = 0;
+  for (let i = 0; i < s.length; i++) {
+    const v = s[i];
+    if (v) h += Math.abs(((i / n) | 0) - P.gr[v]) + Math.abs(i % n - P.gc[v]);
+  }
+  return h;
+}
+function lisLen(a) { // najdłuższy rosnący podciąg (linie mają ≤ 5 elementów)
+  const k = a.length; if (k < 2) return k;
+  const d = new Array(k).fill(1); let best = 1;
+  for (let i = 1; i < k; i++) {
+    for (let j = 0; j < i; j++) if (a[j] < a[i] && d[j] + 1 > d[i]) d[i] = d[j] + 1;
+    if (d[i] > best) best = d[i];
+  }
+  return best;
+}
+// Manhattan + konflikty liniowe: w każdej linii minimalna liczba kafelków do usunięcia,
+// by pozostałe stały we właściwej kolejności (= długość − LIS), każdy +2 ruchy.
+function hLinear(s) {
+  const n = P.n; let h = hManhattan(s); const line = [];
+  for (let r = 0; r < n; r++) {
+    line.length = 0;
+    for (let c = 0; c < n; c++) { const v = s[r * n + c]; if (v && P.gr[v] === r) line.push(P.gc[v]); }
+    h += 2 * (line.length - lisLen(line));
+  }
+  for (let c = 0; c < n; c++) {
+    line.length = 0;
+    for (let r = 0; r < n; r++) { const v = s[r * n + c]; if (v && P.gc[v] === c) line.push(P.gr[v]); }
+    h += 2 * (line.length - lisLen(line));
+  }
+  return h;
+}
+// --- perfect heuristic h* for 3×3: BFS backwards from the goal over all 9!/2 = 181,440 reachable states ---
+const FACT9 = [1, 1, 2, 6, 24, 120, 720, 5040, 40320];
+let HSTAR = null;
+function permRank(s) { // Lehmer code: a bijection between permutations of 0..8 and 0..9!-1
+  let r = 0;
+  for (let i = 0; i < 9; i++) { let c = 0; const v = s[i]; for (let j = i + 1; j < 9; j++) if (s[j] < v) c++; r += c * FACT9[8 - i]; }
+  return r;
+}
+function buildHStar() {
+  const D = new Uint8Array(362880).fill(255); // 255 = unreachable from the goal
+  const q = [P.goal.slice()];
+  D[permRank(P.goal)] = 0;
+  for (let qi = 0; qi < q.length; qi++) {
+    const s = q[qi], d = D[permRank(s)], b = s.indexOf(0);
+    for (const m of P.nb[b]) {
+      const t = s.slice(); t[b] = t[m.to]; t[m.to] = 0;
+      const r = permRank(t);
+      if (D[r] === 255) { D[r] = d + 1; q.push(t); }
+    }
+  }
+  return D;
+}
+function hStar(s) {
+  if (P.n !== 3) return hLinear(s);
+  if (!HSTAR) HSTAR = buildHStar();
+  const d = HSTAR[permRank(s)];
+  return d === 255 ? Infinity : d;
+}
+const HEUR = { manhattan: hManhattan, hamming: hHamming, lc: hLinear, hstar: hStar };
+
+// --- węzły ---
+function makeRoot(s, hf) {
+  const h = hf(s);
+  return { s, b: s.indexOf(0), g: 0, h, f: W * h, parent: null, tile: 0, dir: null, key: keyOf(s) };
+}
+function expand(n, hf) {
+  const out = [];
+  for (const m of P.nb[n.b]) {
+    const s = n.s.slice(); const t = s[m.to];
+    s[n.b] = t; s[m.to] = 0;
+    const h = hf(s);
+    out.push({ s, b: m.to, g: n.g + 1, h, f: n.g + 1 + W * h, parent: n, tile: t, dir: m.dir, key: keyOf(s) });
+  }
+  return out;
+}
+function reconstruct(node) { const p = []; while (node) { p.push(node); node = node.parent; } return p.reverse(); }
+
+// --- kolejka priorytetowa (kopiec binarny): min f, remis → min h, remis → nowszy ---
+class MinHeap {
+  constructor() { this.a = []; this.c = 0; }
+  get size() { return this.a.length; }
+  static less(x, y) { return x.f < y.f || (x.f === y.f && (x.h < y.h || (x.h === y.h && x.id > y.id))); }
+  push(x) {
+    x.id = this.c++; const a = this.a; a.push(x); let i = a.length - 1;
+    while (i > 0) { const p = (i - 1) >> 1; if (!MinHeap.less(a[i], a[p])) break; [a[i], a[p]] = [a[p], a[i]]; i = p; }
+  }
+  pop() {
+    const a = this.a, top = a[0], last = a.pop();
+    if (a.length) {
+      a[0] = last; let i = 0; const L = a.length;
+      for (;;) {
+        const l = 2 * i + 1, r = l + 1; let m = i;
+        if (l < L && MinHeap.less(a[l], a[m])) m = l;
+        if (r < L && MinHeap.less(a[r], a[m])) m = r;
+        if (m === i) break;
+        [a[i], a[m]] = [a[m], a[i]]; i = m;
+      }
+    }
+    return top;
+  }
+}
+
+// --- A* (generator: jedno yield = jedno rozwinięcie węzła) ---
+function* aStar(start, hf, ctx) {
+  const st = ctx.stats, open = new MinHeap(), best = new Map(), closed = new Set();
+  const root = makeRoot(start, hf);
+  if (root.h === Infinity) return null; // h*(start) = ∞: the goal is unreachable
+  open.push(root); best.set(root.key, 0); st.generated = 0; // the initial state is not a generated successor
+  ctx.open = open; ctx.best = best; ctx.closed = closed;
+  while (open.size) {
+    const n = open.pop();
+    if (closed.has(n.key) || n.g > best.get(n.key)) continue; // nieaktualny wpis (leniwe usuwanie)
+    st.expanded++;
+    if (n.key === P.goalKey) return n;
+    closed.add(n.key);
+    const kids = expand(n, hf), info = ctx.detail ? [] : null;
+    for (const c of kids) {
+      let status;
+      if (closed.has(c.key)) status = 'closed';
+      else {
+        const old = best.get(c.key);
+        if (old !== undefined && old <= c.g) status = 'known';
+        else { status = old === undefined ? 'new' : 'better'; best.set(c.key, c.g); open.push(c); st.generated++; }
+      }
+      if (info) info.push({ node: c, status });
+    }
+    st.open = best.size - closed.size; st.closed = closed.size;
+    if (best.size > st.mem) st.mem = best.size;
+    yield { kind: 'expand', node: n, info };
+  }
+  return null;
+}
+
+// --- IDA* (iteracyjnie, jawny stos; ścieżka w zbiorze onPath zapobiega cyklom) ---
+function* idaStar(start, hf, ctx) {
+  const st = ctx.stats, root = makeRoot(start, hf);
+  let bound = root.h; st.generated = 0; // the initial state is not a generated successor
+  if (bound === Infinity) return null; // h*(start) = ∞: the goal is unreachable
+  for (;;) {
+    st.iteration++; st.bound = bound; let next = Infinity;
+    const stack = [{ node: root, kids: null, i: 0 }], onPath = new Set([root.key]);
+    yield { kind: 'iteration', node: root, bound };
+    while (stack.length) {
+      const top = stack[stack.length - 1], n = top.node;
+      if (top.kids === null) {
+        if (n.f > bound) {
+          if (n.f < next) next = n.f;
+          stack.pop(); onPath.delete(n.key);
+          if (ctx.detail) yield { kind: 'prune', node: n, bound };
+          continue;
+        }
+        st.expanded++;
+        if (n.key === P.goalKey) return n;
+        const kids = expand(n, hf), info = ctx.detail ? [] : null;
+        top.kids = [];
+        for (const c of kids) {
+          let status;
+          if (onPath.has(c.key)) status = 'onpath';
+          else { top.kids.push(c); st.generated++; status = c.f > bound ? 'cut' : 'todo'; }
+          if (info) info.push({ node: c, status });
+        }
+        st.depth = stack.length - 1;
+        if (stack.length > st.mem) st.mem = stack.length;
+        yield { kind: 'expand', node: n, info, bound };
+        continue;
+      }
+      if (top.i < top.kids.length) {
+        const c = top.kids[top.i++];
+        if (onPath.has(c.key)) continue;
+        onPath.add(c.key); stack.push({ node: c, kids: null, i: 0 });
+      } else { stack.pop(); onPath.delete(n.key); }
+    }
+    if (next === Infinity) return null;
+    bound = next;
+  }
+}
+
+// --- parzystość, generowanie układów, b* ---
+function parityInfo(s) {
+  let inv = 0; const t = [];
+  for (const v of s) if (v) t.push(v);
+  for (let i = 0; i < t.length; i++) for (let j = i + 1; j < t.length; j++) if (t[i] > t[j]) inv++;
+  const rowFromBottom = P.n - Math.floor(s.indexOf(0) / P.n);
+  const solvable = P.n % 2 === 1 ? inv % 2 === 0 : (inv + rowFromBottom) % 2 === 1;
+  return { inv, rowFromBottom, solvable };
+}
+function randomPermutation() {
+  const s = new Uint8Array(P.N);
+  for (let i = 0; i < P.N; i++) s[i] = i;
+  for (let i = P.N - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = s[i]; s[i] = s[j]; s[j] = t; }
+  if (!parityInfo(s).solvable) { // zamiana dwóch kafelków zmienia parzystość
+    const idx = []; for (let i = 0; i < P.N && idx.length < 2; i++) if (s[i]) idx.push(i);
+    const t = s[idx[0]]; s[idx[0]] = s[idx[1]]; s[idx[1]] = t;
+  }
+  return s;
+}
+function shuffleFromGoal(k) {
+  const s = P.goal.slice(); let b = P.N - 1, prev = -1;
+  for (let i = 0; i < k; i++) {
+    const opts = P.nb[b].filter(m => m.to !== prev);
+    const m = opts[Math.floor(Math.random() * opts.length)];
+    s[b] = s[m.to]; s[m.to] = 0; prev = b; b = m.to;
+  }
+  return s;
+}
+// Tasowanie odrzucające układy zbyt bliskie celu: k losowych ruchów może się częściowo znosić
+// (dla 3×3 i k = 20 ok. 1 na 340 wyników leży najwyżej 4 ruchy od celu, ok. 1 na 9700 to sam cel).
+// Wymagamy d ≥ ⌈k/2⌉ (3×3, dokładne d = h*) lub Manhattan+LC ≥ ⌈k/3⌉ (większe plansze).
+function shuffleAway(k) {
+  const need = Math.ceil(P.n === 3 ? k / 2 : k / 3);
+  let best = null, bestD = -1;
+  for (let t = 0; t < 200; t++) {
+    const s = shuffleFromGoal(k), d = P.n === 3 ? hStar(s) : hLinear(s);
+    if (d >= need) return s;
+    if (d > bestD) { best = s; bestD = d; }
+  }
+  return best;
+}
+function effBranch(N, d) {
+  if (!d) return null;
+  const target = N + 1;
+  const f = b => { let s = 1, p = 1; for (let i = 0; i < d; i++) { p *= b; s += p; if (s > 1e300) return Infinity; } return s; };
+  if (f(1) >= target) return 1;
+  let lo = 1, hi = Math.max(2, N);
+  for (let i = 0; i < 100; i++) { const m = (lo + hi) / 2; if (f(m) > target) hi = m; else lo = m; }
+  return (lo + hi) / 2;
+}
+// ===== CORE-END =====
+
+// ===== INTERFEJS =====
+const $ = id => document.getElementById(id);
+const fmt = x => Number(x).toLocaleString('pl-PL');
+const fmtMs = ms => (ms < 1000 ? ms.toFixed(ms < 10 ? 1 : 0) + ' ms' : (ms / 1000).toFixed(2) + ' s').replace('.', ',');
+const DIR = { U: { a: '↑', name: 'w górę' }, D: { a: '↓', name: 'w dół' }, L: { a: '←', name: 'w lewo' }, R: { a: '→', name: 'w prawo' } };
+const algoName = (a, w) => a === 'astar' ? 'A*' : a === 'ida' ? 'IDA*' : `Ważony A* (w = ${String(w).replace('.', ',')})`;
+const isAStarLike = a => a !== 'ida';
+const HNAME = { manhattan: 'Manhattan', hamming: 'Hamming', lc: 'Manhattan + LC', hstar: 'h* (idealna)' };
+const DEFAULT_K = { 3: 20, 4: 30, 5: 24 };
+const STATUS = {
+  new: 'nowy → do listy otwartej', better: 'krótsza ścieżka → aktualizacja g', known: 'już w otwartej, g nie lepsze',
+  closed: 'w zamkniętej — pomijamy', todo: 'f ≤ próg → zostanie odwiedzony', cut: 'f > próg → zostanie odcięty',
+  onpath: 'już na ścieżce (cykl) — pomijamy'
+};
+const STATE_TXT = {
+  idle: 'Gotowy — ustaw stan początkowy i naciśnij Start', running: 'Szukanie…', paused: 'Wstrzymano',
+  solved: 'Znaleziono rozwiązanie optymalne', nosolution: 'Brak rozwiązania — przestrzeń osiągalnych stanów wyczerpana',
+  limit: 'Przerwano — osiągnięto limit rozwiniętych stanów', stopped: 'Zatrzymano',
+  error: 'Błąd obliczeń (prawdopodobnie zabrakło pamięci) — zmniejsz limit lub użyj IDA*'
+};
+const plural = k => k === 1 ? 'ruch' : (k % 10 >= 2 && k % 10 <= 4 && (k % 100 < 12 || k % 100 > 14)) ? 'ruchy' : 'ruchów';
+
+let start = null, sol = null, solTimer = null, history = [], tileEls = [], distEls = [];
+const labels = new Map();
+const R = { state: 'idle', gen: null, ctx: null, mode: 'animate', algo: 'astar', heur: 'manhattan', w: 1, startBoard: null,
+  startLabel: '', last: null, elapsed: 0, limit: 1000000, timer: null, queue: [], batch: false, batchTotal: 0 };
+
+const isBusy = () => R.state === 'running' || R.state === 'paused';
+const isLocked = () => isBusy() || R.batch; // a comparison in progress also locks the controls between runs
+function readWeight() { const w = parseFloat(String($('weight').value).replace(',', '.')); return isFinite(w) && w >= 1 ? Math.round(w * 10) / 10 : 1.5; }
+function labelFor(s) { const k = P.n + ':' + keyOf(s); if (!labels.has(k)) labels.set(k, 'U' + (labels.size + 1)); return labels.get(k); }
+
+// --- sterowanie przeszukiwaniem ---
+function startSearch(opts = {}) {
+  stopTimers(); stopPlay();
+  R.algo = opts.algo || $('algo').value;
+  R.heur = opts.heur || $('heur').value;
+  R.mode = opts.mode || $('mode').value;
+  R.batch = !!opts.batch;
+  R.w = R.algo === 'wastar' ? readWeight() : 1;
+  W = R.w;
+  R.limit = Math.max(1, parseInt($('limit').value, 10) || 1000000);
+  R.startBoard = start.slice(); R.startLabel = labelFor(start);
+  R.ctx = { detail: R.mode !== 'fast', stats: { expanded: 0, generated: 0, open: 0, closed: 0, mem: 0, iteration: 0, bound: 0, depth: 0 } };
+  R.gen = (R.algo === 'ida' ? idaStar : aStar)(R.startBoard, HEUR[R.heur], R.ctx);
+  R.elapsed = 0; R.last = null; sol = null;
+  R.state = R.mode === 'step' ? 'paused' : 'running';
+  if (R.state === 'running') schedule(0);
+  renderAll();
+}
+function schedule(ms) { stopTimers(); R.timer = setTimeout(tick, ms); }
+function stopTimers() { if (R.timer) { clearTimeout(R.timer); R.timer = null; } }
+const delayMs = () => Math.round(1000 * Math.pow(0.001, +$('speed').value / 100));
+
+function tick() {
+  R.timer = null;
+  if (R.state !== 'running') return;
+  if (R.mode === 'fast') {
+    const end = performance.now() + 35; let done = false;
+    while (!done && performance.now() < end) done = advance();
+    if (!done) { renderAll(); schedule(0); }
+  } else if (!advance()) { renderAll(); schedule(delayMs()); }
+}
+function advance() {
+  const t = performance.now(); let r;
+  W = R.w;
+  try { r = R.gen.next(); }
+  catch (e) { console.error(e); R.elapsed += performance.now() - t; finish('error', null); return true; }
+  R.elapsed += performance.now() - t;
+  if (r.done) { finish(r.value ? 'solved' : 'nosolution', r.value); return true; }
+  R.last = r.value;
+  if (R.ctx.stats.expanded >= R.limit) { finish('limit', null); return true; }
+  return false;
+}
+function freeCtx() { if (R.ctx) { R.ctx.open = R.ctx.best = R.ctx.closed = null; } R.gen = null; }
+function finish(kind, node) {
+  stopTimers(); R.state = kind;
+  if (node) setSolution(reconstruct(node));
+  if (kind !== 'error') addHistory(kind, node);
+  freeCtx();
+  if (R.queue.length) { const next = R.queue.shift(); renderAll(); R.gapTimer = setTimeout(() => { R.gapTimer = null; startSearch(next); }, 30); }
+  else { R.batch = false; renderAll(); }
+}
+function stopSearch() { if (R.gapTimer) { clearTimeout(R.gapTimer); R.gapTimer = null; } R.queue = []; R.batch = false; stopTimers(); freeCtx(); R.state = 'stopped'; renderAll(); }
+function pauseResume() {
+  if (R.state === 'running') { R.state = 'paused'; stopTimers(); }
+  else if (R.state === 'paused') { R.state = 'running'; schedule(0); }
+  renderAll();
+}
+function stepOnce() {
+  if (!isBusy()) { $('mode').value = 'step'; startSearch({ mode: 'step' }); }
+  if (R.state !== 'paused') return;
+  if (!advance()) renderAll();
+}
+function compareAll() {
+  if (isLocked()) return;
+  R.queue = [];
+  for (const a of ['astar', 'ida']) for (const h of (P.n === 3 ? ['hamming', 'manhattan', 'lc', 'hstar'] : ['hamming', 'manhattan', 'lc'])) R.queue.push({ algo: a, heur: h, mode: 'fast', batch: true });
+  R.batchTotal = R.queue.length;
+  startSearch(R.queue.shift());
+}
+
+// --- stan początkowy ---
+function setStart(s, opt = {}) {
+  start = s; sol = null; stopPlay();
+  if (!isBusy()) { R.state = 'idle'; R.last = null; R.ctx = null; }
+  writeText(); renderParity(opt.random); hideMsg(); renderAll();
+}
+function changeSize(n, newBoard = true) {
+  setupSize(n); buildBoard(); fillExamples();
+  if (n !== 3 && $('heur').value === 'hstar') $('heur').value = 'lc';
+  $('shuffleK').value = DEFAULT_K[n];
+  if (newBoard) setStart(shuffleAway(DEFAULT_K[n]));
+}
+function writeText() {
+  const w = String(P.N - 1).length, rows = [];
+  for (let r = 0; r < P.n; r++) rows.push(Array.from(start.slice(r * P.n, r * P.n + P.n), v => String(v).padStart(w)).join(' '));
+  $('txt').value = rows.join('\n');
+}
+function showMsg(t) { const m = $('msg'); m.textContent = t; m.hidden = false; }
+function hideMsg() { $('msg').hidden = true; }
+function loadText(raw) {
+  const nums = (raw ?? $('txt').value).trim().split(/[\s,;]+/).filter(Boolean).map(Number);
+  const n = Math.round(Math.sqrt(nums.length));
+  if (![3, 4, 5].includes(n) || n * n !== nums.length) return showMsg(`Podano ${nums.length} liczb — potrzeba 9, 16 albo 25.`);
+  if (nums.some(x => !Number.isInteger(x) || x < 0 || x >= n * n) || new Set(nums).size !== nums.length)
+    return showMsg(`Układ musi zawierać każdą liczbę od 0 do ${n * n - 1} dokładnie raz.`);
+  if (n !== P.n) { $('size').value = n; changeSize(n, false); }
+  const s = Uint8Array.from(nums);
+  if (!parityInfo(s).solvable && !confirm('Ten układ jest nierozwiązywalny (zła parzystość). Wczytać mimo to?')) { writeText(); return; }
+  setStart(s);
+}
+function renderParity(fromRandom) {
+  const p = parityInfo(start);
+  const verdict = p.solvable ? '<span class="good">rozwiązywalny</span>' : '<span class="bad">NIEROZWIĄZYWALNY</span>';
+  $('parity').innerHTML = P.n % 2
+    ? `Inwersje: <b>${p.inv}</b> (${p.inv % 2 ? 'nieparzysta' : 'parzysta'} liczba) → układ ${verdict}.`
+    : `Inwersje: <b>${p.inv}</b>, puste pole w wierszu <b>${p.rowFromBottom}</b> od dołu; suma ${p.inv + p.rowFromBottom} (${(p.inv + p.rowFromBottom) % 2 ? 'nieparzysta' : 'parzysta'}) → układ ${verdict}.`;
+  if (P.n === 3 && p.solvable) { const d = hStar(start); $('parity').innerHTML += ` Optymalne rozwiązanie: <b>${d}</b> ${plural(d)}.`; }
+  const hm = hManhattan(start), w = $('warn'); let t = '';
+  if (!p.solvable) t = P.n === 3
+    ? 'A* przejrzy wszystkie 181 440 osiągalnych stanów i zgłosi brak rozwiązania. IDA* nie potrafi tego wykryć i zakończy się na limicie.'
+    : 'Dla tego rozmiaru przestrzeń jest zbyt duża, by ją wyczerpać — oba algorytmy zatrzymają się na limicie.';
+  else if (P.n >= 4 && hm >= 30) t = `Manhattan = ${hm}, więc rozwiązanie ma co najmniej ${hm} ruchów. Optymalne przeszukiwanie najpewniej przekroczy limit lub pamięć — użyj IDA* z heurystyką Manhattan + LC, ważonego A* albo przetasuj mniejszą liczbą ruchów.`
+    + (fromRandom ? ' Losowe permutacje 4×4 wymagają średnio ok. 53 ruchów, 5×5 — ok. 100.' : '');
+  w.textContent = t; w.hidden = !t;
+}
+function fillExamples() {
+  const ex = [['', 'Przykłady…']];
+  if (P.n === 3) {
+    ex.push(['1 2 3 4 5 6 0 7 8', 'Prosty (2 ruchy)']);
+    ex.push(['1 2 3 0 4 6 7 5 8', 'Łatwy (3 ruchy)']);
+    ex.push(['8 6 7 2 5 4 3 0 1', 'Najtrudniejszy 8-puzzle (31 ruchów)']);
+  }
+  const u = Array.from(P.goal); [u[P.N - 3], u[P.N - 2]] = [u[P.N - 2], u[P.N - 3]];
+  ex.push([u.join(' '), 'Nierozwiązywalny (zamienione 2 kafelki)']);
+  $('examples').innerHTML = ex.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+}
+
+// --- plansza ---
+function buildBoard() {
+  const b = $('board'); b.innerHTML = ''; b.style.setProperty('--n', P.n);
+  tileEls = [null]; distEls = [null];
+  for (let v = 1; v < P.N; v++) {
+    const t = document.createElement('div'); t.className = 'tile';
+    t.innerHTML = `<div class="face"><span class="num">${v}</span><span class="dist"></span></div>`;
+    t.addEventListener('click', () => onTileClick(v));
+    b.appendChild(t); tileEls.push(t); distEls.push(t.querySelector('.dist'));
+  }
+}
+function drawBoard(s, moved, anim) {
+  const b = $('board'); b.classList.toggle('anim', anim);
+  const n = P.n, show = $('showDist').checked;
+  for (let i = 0; i < s.length; i++) {
+    const v = s[i]; if (!v) continue;
+    const t = tileEls[v], r = (i / n) | 0, c = i % n;
+    t.style.transform = `translate(${c * 100}%, ${r * 100}%)`;
+    t.classList.toggle('ok', P.goal[i] === v);
+    t.classList.toggle('moved', v === moved);
+    const d = Math.abs(r - P.gr[v]) + Math.abs(c - P.gc[v]);
+    distEls[v].textContent = show && d ? d : '';
+  }
+}
+function onTileClick(v) {
+  if (isLocked() || sol) return;
+  const i = start.indexOf(v), b = start.indexOf(0), n = P.n;
+  if (Math.abs(((i / n) | 0) - ((b / n) | 0)) + Math.abs(i % n - b % n) !== 1) return;
+  const s = start.slice(); s[b] = v; s[i] = 0; setStart(s);
+}
+function currentView() {
+  if (!isBusy() && sol) {
+    const nd = sol.path[sol.idx];
+    return { s: nd.s, node: nd, moved: sol.idx ? nd.tile : 0, anim: true, title: `Rozwiązanie — krok ${sol.idx} / ${sol.path.length - 1}` };
+  }
+  if (isBusy() && R.last) {
+    const nd = R.last.node, k = R.last.kind;
+    const title = isAStarLike(R.algo) ? 'Rozwijany węzeł' : k === 'prune' ? 'Odcięty węzeł (f > próg)' : k === 'iteration' ? 'Start nowej iteracji' : 'Rozwijany węzeł ścieżki';
+    return { s: nd.s, node: nd, moved: nd.tile, anim: false, title };
+  }
+  return { s: start, node: null, moved: 0, anim: true, title: 'Stan początkowy' };
+}
+
+// --- renderowanie ---
+function renderAll() { renderBoardView(); renderStatus(); renderStats(); renderDetail(); renderSolution(); renderButtons(); }
+
+const fmtF = x => Number.isInteger(x) ? String(x) : x.toFixed(1).replace('.', ',');
+const fFormula = () => R.w !== 1 ? `g + ${String(R.w).replace('.', ',')}·h` : 'g + h';
+function renderBoardView() {
+  const v = currentView();
+  $('boardTitle').textContent = v.title;
+  drawBoard(v.s, v.moved, v.anim);
+  const hsv = P.n === 3 ? hStar(v.s) : null;
+  const hs = `h: Hamming <b>${hHamming(v.s)}</b> · Manhattan <b>${hManhattan(v.s)}</b> · Manhattan+LC <b>${hLinear(v.s)}</b>` + (hsv === null ? '' : ` · h* <b>${hsv === Infinity ? '∞' : hsv}</b>`);
+  const gf = v.node ? `<div>g = <b>${v.node.g}</b>, h = <b>${v.node.h}</b> (${HNAME[R.heur]}), f = ${fFormula()} = <b>${fmtF(v.node.f)}</b></div>` : '';
+  $('nodeInfo').innerHTML = gf + `<div class="muted">${hs}</div>`;
+  $('board').classList.toggle('locked', isLocked() || !!sol);
+  $('boardHint').textContent = isBusy() ? 'Trwa przeszukiwanie — edycja planszy zablokowana.'
+    : sol ? 'Podgląd rozwiązania. Zamknij podgląd, aby edytować planszę.'
+    : 'Kliknij kafelek sąsiadujący z pustym polem, aby go przesunąć (zmienia stan początkowy). Zielone kafelki stoją na swoich miejscach.';
+}
+function renderStatus() {
+  $('dot').className = 'dot ' + R.state;
+  let t = STATE_TXT[R.state];
+  if (R.state === 'solved' && R.w > 1) t = `Znaleziono rozwiązanie — najwyżej ${String(R.w).replace('.', ',')} × długość optymalna`;
+  if (R.state === 'solved' && sol && sol.path.length === 1) t = 'Stan początkowy jest już stanem docelowym — nie ma czego szukać';
+  if (R.batch || (R.batchTotal && R.queue.length)) {
+    const i = R.batchTotal - R.queue.length;
+    t = `Porównanie ${i}/${R.batchTotal}: ${algoName(R.algo, R.w)} + ${HNAME[R.heur]} — ` + t;
+  } else if (R.ctx) t = `${algoName(R.algo, R.w)} + ${HNAME[R.heur]}: ` + t;
+  $('statusTxt').textContent = t;
+}
+function renderStats() {
+  const st = R.ctx ? R.ctx.stats : null;
+  const A = isAStarLike(R.ctx ? R.algo : $('algo').value);
+  const lenTip = R.w > 1 ? 'liczba ruchów (bez gwarancji optymalności)' : 'minimalna liczba ruchów';
+  const v = x => st ? fmt(x) : '–';
+  const len = sol ? `${sol.path.length - 1} ${plural(sol.path.length - 1)}` : '–';
+  const items = A ? [
+    ['Rozwinięte stany', v(st && st.expanded), 'stany wyjęte z listy otwartej'],
+    ['Wygenerowane stany', v(st && st.generated), 'dodane do listy otwartej'],
+    ['Lista otwarta', v(st && st.open), 'stany czekające na rozwinięcie'],
+    ['Lista zamknięta', v(st && st.closed), 'stany już rozwinięte'],
+    ['Pamięć (max)', st ? fmt(st.mem) + ' stanów' : '–', 'maks. liczba przechowywanych stanów'],
+    ['Czas obliczeń', st ? fmtMs(R.elapsed) : '–', 'bez opóźnień animacji'],
+    ['Długość rozwiązania', len, lenTip]
+  ] : [
+    ['Rozwinięte stany', v(st && st.expanded), 'stany z f ≤ próg, suma po iteracjach'],
+    ['Wygenerowane stany', v(st && st.generated), 'utworzone następniki'],
+    ['Iteracja', v(st && st.iteration), 'numer przebiegu w głąb'],
+    ['Próg f', v(st && st.bound), 'bieżące ograniczenie na f'],
+    ['Głębokość', v(st && st.depth), 'długość bieżącej ścieżki'],
+    ['Pamięć (max)', st ? fmt(st.mem) + ' poziomów stosu' : '–', 'maks. głębokość stosu'],
+    ['Czas obliczeń', st ? fmtMs(R.elapsed) : '–', 'bez opóźnień animacji'],
+    ['Długość rozwiązania', len, lenTip]
+  ];
+  $('stats').innerHTML = items.map(([l, val, tip]) => `<div class="stat" title="${tip}"><div class="l">${l}</div><div class="v">${val}</div></div>`).join('');
+}
+function mini(s, hl) {
+  let h = `<div class="mini" style="--n:${P.n}">`;
+  for (const v of s) h += `<span class="${v === 0 ? 'z' : v === hl ? 'hl' : ''}">${v || ''}</span>`;
+  return h + '</div>';
+}
+function kidsTable(info) {
+  if (!info) return '<p class="muted">(szczegóły niedostępne — węzeł rozwinięto w trybie szybkim)</p>';
+  return `<table><thead><tr><th>Następnik</th><th>Ruch</th><th class="num">g</th><th class="num">h</th><th class="num">f</th><th>Decyzja</th></tr></thead><tbody>` +
+    info.map(({ node: c, status }) => `<tr class="st-${status}"><td>${mini(c.s, c.tile)}</td><td>${c.tile} ${DIR[c.dir].a}</td><td class="num">${c.g}</td><td class="num">${c.h}</td><td class="num"><b>${fmtF(c.f)}</b></td><td><span class="badge b-${status}">${STATUS[status]}</span></td></tr>`).join('') +
+    '</tbody></table>';
+}
+function topOpen(k) {
+  const c = R.ctx; if (!c || !c.open) return [];
+  const a = c.open.a; if (a.length > 60000) return null;
+  const cmp = (p, q) => MinHeap.less(p, q) ? -1 : MinHeap.less(q, p) ? 1 : 0;
+  const top = [];
+  for (const x of a) {
+    if (c.closed.has(x.key) || x.g > c.best.get(x.key)) continue;
+    if (top.length < k || MinHeap.less(x, top[top.length - 1])) { top.push(x); top.sort(cmp); if (top.length > k) top.pop(); }
+  }
+  return top;
+}
+function renderDetail() {
+  const el = $('detail');
+  if (!isBusy()) {
+    el.innerHTML = R.state === 'idle'
+      ? '<p class="muted">Uruchom algorytm, aby zobaczyć, jak rozwija węzły. W trybie „Krok po kroku” każde naciśnięcie „Krok” wykonuje jeden krok algorytmu i pokazuje decyzję dla każdego następnika.</p>'
+      : sol ? '<p class="muted">Gotowe — rozwiązanie możesz przejrzeć poniżej.</p>' : '';
+    return;
+  }
+  if (R.mode === 'fast' && R.state === 'running') { el.innerHTML = '<p class="muted">Tryb szybki — podgląd kroków wyłączony, liczniki aktualizują się na bieżąco.</p>'; return; }
+  const e = R.last;
+  if (!e) { el.innerHTML = '<p class="muted">Naciśnij „Krok”, aby rozpocząć od stanu początkowego.</p>'; return; }
+  let html = '';
+  if (isAStarLike(R.algo)) {
+    html += `<p><b>Krok ${fmt(R.ctx.stats.expanded)}.</b> Z listy otwartej wyjęto węzeł o najmniejszym f = ${fFormula()} = ${fmtF(e.node.f)} (g = ${e.node.g}, h = ${e.node.h}); nie jest celem, więc trafia do listy zamkniętej, a jego następniki są oceniane:</p>`;
+    html += kidsTable(e.info);
+    const top = topOpen(8);
+    html += '<h3>Lista otwarta — kolejni kandydaci (rosnąco wg f, potem h)</h3>';
+    html += top === null ? '<p class="muted">Lista zbyt duża do podglądu.</p>'
+      : top.length ? `<div class="openlist">${top.map((x, i) => `<div class="oitem${i ? '' : ' first'}">${mini(x.s, x.tile)}<div>${i ? '' : '<b>następny</b><br>'}f=${fmtF(x.f)} g=${x.g} h=${x.h}</div></div>`).join('')}</div>`
+      : '<p class="muted">pusta</p>';
+  } else {
+    if (e.kind === 'iteration') html += `<p><b>Iteracja ${R.ctx.stats.iteration}.</b> Próg: f ≤ <b>${e.bound}</b>. Przeszukiwanie w głąb zaczyna się od nowa ze stanu początkowego.</p>`;
+    else if (e.kind === 'prune') html += `<p><b>Odcięcie.</b> f = ${e.node.f} &gt; próg ${e.bound} — węzeł nie jest rozwijany. Najmniejsze f spośród odciętych węzłów zostanie progiem następnej iteracji.</p>`;
+    else html += `<p><b>Rozwinięcie</b> węzła na głębokości ${e.node.g} (f = ${e.node.f} ≤ próg ${e.bound}). Następniki odwiedzane są w głąb, po kolei:</p>` + kidsTable(e.info);
+    const path = reconstruct(e.node).slice(1);
+    html += `<h3>Bieżąca ścieżka od startu (${path.length} ${plural(path.length)})</h3><div class="chips">${path.length ? path.map(n => `<span class="chip">${n.tile}${DIR[n.dir].a}</span>`).join('') : '<span class="muted small">— stan początkowy</span>'}</div>`;
+  }
+  el.innerHTML = html;
+}
+function renderButtons() {
+  const busy = isLocked();
+  $('btnStart').disabled = busy;
+  $('btnPause').disabled = !busy || (R.mode === 'step' && R.state === 'paused' && !R.last && false);
+  $('btnPause').textContent = R.state === 'paused' ? '▶ Wznów' : '⏸ Pauza';
+  $('btnStep').disabled = R.state === 'running' || R.batch;
+  $('btnStop').disabled = !busy;
+  for (const id of ['size', 'algo', 'heur', 'btnShuffle', 'shuffleK', 'btnRandom', 'btnGoal', 'examples', 'txt', 'btnLoad', 'btnCompare', 'limit'])
+    $(id).disabled = busy;
+  $('mode').disabled = R.batch;
+  $('heur').querySelector('[value=hstar]').disabled = P.n !== 3;
+  $('weight').disabled = busy || $('algo').value !== 'wastar';
+  $('weightFld').style.opacity = $('algo').value === 'wastar' ? '1' : '.5';
+}
+
+// --- rozwiązanie ---
+function setSolution(path) {
+  sol = { path, idx: 0 };
+  const list = $('solList'); list.innerHTML = '';
+  if (path.length === 1) { list.innerHTML = '<span class="muted small">Stan początkowy jest już stanem docelowym.</span>'; return; }
+  path.slice(1).forEach((n, i) => {
+    const b = document.createElement('button'); b.className = 'chip';
+    b.textContent = `${i + 1}. ${n.tile}${DIR[n.dir].a}`; b.title = `kafelek ${n.tile} ${DIR[n.dir].name}`;
+    b.onclick = () => { stopPlay(); sol.idx = i + 1; renderAll(); };
+    list.appendChild(b);
+  });
+}
+function renderSolution() {
+  const card = $('cardSol');
+  if (!sol || isBusy()) { card.hidden = true; return; }
+  card.hidden = false;
+  const L = sol.path.length - 1, nd = sol.path[sol.idx];
+  $('solLen').textContent = `${L} ${plural(L)} (${algoName(R.algo, R.w)} + ${HNAME[R.heur]})`;
+  $('solSlider').max = L; $('solSlider').value = sol.idx;
+  $('solStep').textContent = `krok ${sol.idx} / ${L}`;
+  $('solMove').innerHTML = sol.idx ? `Ruch ${sol.idx}: kafelek <b>${nd.tile}</b> ${DIR[nd.dir].name} ${DIR[nd.dir].a}` + (sol.idx === L ? ' — <span class="good">stan docelowy</span>' : '') : 'Stan początkowy';
+  [...$('solList').children].forEach((c, i) => c.classList.toggle('active', i === sol.idx - 1));
+  $('solPlay').textContent = solTimer ? '⏸ Pauza' : '▶ Odtwórz';
+}
+function stopPlay() { if (solTimer) { clearInterval(solTimer); solTimer = null; } }
+function togglePlay() {
+  if (!sol) return;
+  if (solTimer) { stopPlay(); renderAll(); return; }
+  const L = sol.path.length - 1; if (sol.idx >= L) sol.idx = 0;
+  solTimer = setInterval(() => { if (sol.idx >= L) { stopPlay(); renderAll(); return; } sol.idx++; renderAll(); }, 400);
+  renderAll();
+}
+function solGo(i) { if (!sol) return; stopPlay(); sol.idx = Math.max(0, Math.min(sol.path.length - 1, i)); renderAll(); }
+function copySolution() {
+  if (!sol) return;
+  const L = sol.path.length - 1;
+  const text = `Rozwiązanie (${L} ${plural(L)}, ${algoName(R.algo, R.w)} + ${HNAME[R.heur]}):\n` +
+    sol.path.slice(1).map((n, i) => `${i + 1}. kafelek ${n.tile} ${DIR[n.dir].name}`).join('\n');
+  const done = () => { const b = $('solCopy'); b.textContent = 'Skopiowano ✓'; setTimeout(() => b.textContent = 'Kopiuj listę kroków', 1500); };
+  const fallback = () => { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); done(); } catch (e) {} t.remove(); };
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+}
+
+// --- tabela porównań ---
+function addHistory(kind, node) {
+  const st = R.ctx.stats, len = node ? node.g : null;
+  history.push({ label: R.startLabel, n: P.n, startTxt: Array.from(R.startBoard).join(' '), algo: algoName(R.algo, R.w), heur: R.heur,
+    h0: HEUR[R.heur](R.startBoard), kind, exp: st.expanded, gen: st.generated, mem: st.mem,
+    memUnit: isAStarLike(R.algo) ? 'stanów' : 'poziomów', ms: R.elapsed, len, b: len ? effBranch(st.generated, len) : null });
+  renderHistory();
+}
+function renderHistory() {
+  const res = { solved: '<span class="good">✓ rozwiązano</span>', nosolution: 'brak rozwiązania', limit: '<span class="bad">limit</span>' };
+  $('hist').tBodies[0].innerHTML = history.map(r => `<tr><td title="${r.startTxt}">${r.label} (${r.n}×${r.n})</td><td>${r.algo}</td><td>${HNAME[r.heur]}</td><td class="num">${r.h0 === Infinity ? '∞' : r.h0}</td><td>${res[r.kind]}</td><td class="num">${fmt(r.exp)}</td><td class="num">${fmt(r.gen)}</td><td class="num">${fmt(r.mem)} ${r.memUnit}</td><td class="num">${fmtMs(r.ms)}</td><td class="num">${r.len ?? '–'}</td><td class="num">${r.b ? r.b.toFixed(3).replace('.', ',') : '–'}</td></tr>`).join('')
+    || '<tr><td colspan="11" class="muted">Brak uruchomień.</td></tr>';
+}
+
+// --- zdarzenia ---
+$('btnStart').onclick = () => startSearch();
+$('btnPause').onclick = pauseResume;
+$('btnStep').onclick = stepOnce;
+$('btnStop').onclick = stopSearch;
+$('btnCompare').onclick = compareAll;
+$('btnClear').onclick = () => { history = []; renderHistory(); };
+$('size').onchange = e => changeSize(+e.target.value);
+$('algo').onchange = $('heur').onchange = () => { if (!isBusy()) { R.ctx = null; R.state = sol ? R.state : 'idle'; } renderAll(); };
+$('mode').onchange = e => {
+  if (!isBusy() || R.batch) return;
+  R.mode = e.target.value; R.ctx.detail = R.mode !== 'fast';
+  if (R.mode === 'step' && R.state === 'running') { R.state = 'paused'; stopTimers(); }
+  renderAll();
+};
+$('speed').oninput = () => { $('speedLbl').textContent = delayMs() + ' ms / krok'; };
+$('btnShuffle').onclick = () => setStart(shuffleAway(Math.max(1, parseInt($('shuffleK').value, 10) || 1)));
+$('btnRandom').onclick = () => setStart(randomPermutation(), { random: true });
+$('btnGoal').onclick = () => setStart(P.goal.slice());
+$('btnLoad').onclick = () => loadText();
+$('examples').onchange = e => { const v = e.target.value; e.target.value = ''; if (v) loadText(v); };
+$('showDist').onchange = renderAll;
+$('solFirst').onclick = () => solGo(0);
+$('solPrev').onclick = () => solGo(sol.idx - 1);
+$('solNext').onclick = () => solGo(sol.idx + 1);
+$('solLast').onclick = () => solGo(sol.path.length - 1);
+$('solPlay').onclick = togglePlay;
+$('solSlider').oninput = e => solGo(+e.target.value);
+$('solCopy').onclick = copySolution;
+$('solClose').onclick = () => { stopPlay(); sol = null; R.state = 'idle'; renderAll(); };
+document.addEventListener('keydown', e => {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || !sol || isBusy()) return;
+  if (e.key === 'ArrowRight') { solGo(sol.idx + 1); e.preventDefault(); }
+  if (e.key === 'ArrowLeft') { solGo(sol.idx - 1); e.preventDefault(); }
+});
+
+// --- start ---
+$('speed').oninput();
+renderHistory();
+changeSize(3);
+</script>
+</body>
+</html>

@@ -1,0 +1,790 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trener środowisk zadań</title>
+<meta name="description" content="Ćwiczenie opisu PEAS i klasyfikacji środowisk zadań (Agenci AI w praktyce, SWPS).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fira+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f6f5f2; --panel: #ffffff; --ink: #2b2b2b; --muted: #6f6f6f; --line: #dddad3;
+  --accent: #c8102e; --accent-soft: #fbe9ec; --blue: #5b8db8; --blue-soft: #e3eef6;
+  --ok: #3f7a2a; --ok-soft: #e8f2e1; --warn: #a86a00; --warn-soft: #fbf0d9; --chip: #f1efe9;
+  --shadow: 0 1px 2px rgba(0,0,0,.06), 0 2px 8px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1b1c1e; --panel: #242528; --ink: #e9e7e2; --muted: #a3a19b; --line: #3a3b3f;
+    --accent: #ff5a6e; --accent-soft: #3a2328; --blue: #8ab6dc; --blue-soft: #23303b;
+    --ok: #8fcf6f; --ok-soft: #24311e; --warn: #f0b24a; --warn-soft: #3a2f1a; --chip: #2e2f32; --shadow: none;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1b1c1e; --panel: #242528; --ink: #e9e7e2; --muted: #a3a19b; --line: #3a3b3f;
+  --accent: #ff5a6e; --accent-soft: #3a2328; --blue: #8ab6dc; --blue-soft: #23303b;
+  --ok: #8fcf6f; --ok-soft: #24311e; --warn: #f0b24a; --warn-soft: #3a2f1a; --chip: #2e2f32; --shadow: none;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: "Fira Sans", "Segoe UI", system-ui, sans-serif; font-size: 15px; line-height: 1.5; }
+header.top { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; padding: 18px 24px 10px; max-width: 1240px; margin: 0 auto; }
+header.top h1 { font-size: 24px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+header.top h1 span { color: var(--accent); }
+header.top p { margin: 0; color: var(--muted); font-size: 14px; }
+main { max-width: 1240px; margin: 0 auto; padding: 8px 24px 40px; display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); padding: 8px 16px 32px; } header.top { padding: 16px 16px 8px; } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
+.panel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; font-weight: 600; color: var(--muted); margin: 0 0 8px; }
+.pad { padding: 14px 16px; }
+.stack { display: flex; flex-direction: column; gap: 18px; }
+button { font: inherit; font-size: 14px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 7px 12px; cursor: pointer; min-height: 36px; }
+button:hover { border-color: var(--muted); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 500; }
+button.primary:hover { filter: brightness(1.08); }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+
+/* scenario list */
+#list { list-style: none; margin: 0; padding: 0; }
+#list li button { width: 100%; text-align: left; border: 0; border-radius: 6px; padding: 6px 8px; display: flex; gap: 8px; align-items: center; min-height: 34px; background: transparent; }
+#list li button:hover { background: var(--chip); }
+#list li button[aria-current="true"] { background: var(--accent-soft); font-weight: 500; }
+.dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--muted); flex: none; }
+.dot.done { background: var(--ok); border-color: var(--ok); }
+.dot.part { background: var(--warn); border-color: var(--warn); }
+#list .sc { margin-left: auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 900px) { #listPanel details:not([open]) #list { display: none; } }
+#listPanel summary { cursor: pointer; list-style: none; }
+#listPanel summary::-webkit-details-marker { display: none; }
+#listPanel summary h2 { display: inline; }
+@media (min-width: 901px) { #listPanel summary { pointer-events: none; } }
+@media (max-width: 900px) { #listPanel summary::after { content: "▾ ukryj"; float: right; font-size: 12.5px; color: var(--accent); } #listPanel details:not([open]) summary::after { content: "▸ pokaż listę"; } }
+
+/* stats */
+.bar { display: grid; grid-template-columns: 96px minmax(0,1fr) 44px; gap: 8px; align-items: center; font-size: 13px; margin: 5px 0; }
+.bar .track { height: 8px; background: var(--chip); border-radius: 4px; overflow: hidden; }
+.bar .fill { height: 100%; background: var(--blue); }
+.bar .pct { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bar.weak .fill { background: var(--accent); }
+.small { font-size: 12.5px; color: var(--muted); }
+
+/* scenario */
+.scen h1 { font-size: 22px; margin: 0 0 4px; font-weight: 600; }
+.meta { font-size: 12.5px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
+.tag { background: var(--chip); border-radius: 4px; padding: 0 6px; }
+.scen .desc { font-size: 16px; margin: 10px 0 0; max-width: 72ch; }
+.step { border-top: 1px solid var(--line); }
+.step > h3 { font-size: 15px; margin: 0 0 4px; display: flex; gap: 10px; align-items: baseline; }
+.step > h3 .n { color: var(--accent); font-weight: 600; }
+.step > p.lead { margin: 0 0 12px; color: var(--muted); font-size: 13.5px; }
+
+.peas { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+@media (max-width: 640px) { .peas { grid-template-columns: minmax(0,1fr); } }
+.peas label { font-weight: 500; font-size: 14px; display: block; margin-bottom: 4px; }
+.peas label b { color: var(--accent); }
+.peas textarea { width: 100%; min-height: 70px; font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); resize: vertical; }
+.ref { margin-top: 6px; font-size: 13.5px; background: var(--blue-soft); border-radius: 6px; padding: 6px 8px; }
+.ref .k { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); display: block; }
+
+.dims { display: flex; flex-direction: column; gap: 10px; }
+.dim { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.dim .hd { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.dim .name { font-weight: 600; font-size: 14.5px; min-width: 120px; }
+.dim .q { font-size: 13px; color: var(--muted); flex: 1; min-width: 200px; }
+.opts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.opts label { position: relative; }
+.opts input { position: absolute; opacity: 0; pointer-events: none; }
+.opts span { display: inline-block; border: 1px solid var(--line); border-radius: 18px; padding: 5px 14px; font-size: 14px; cursor: pointer; user-select: none; }
+.opts label:hover span { border-color: var(--muted); }
+.opts input:checked + span { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.opts input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
+.opts input:disabled + span { cursor: default; }
+.opts span.correct { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
+.dim.r-ok { border-color: var(--ok); background: var(--ok-soft); }
+.dim.r-bad { border-color: var(--accent); background: var(--accent-soft); }
+.dim.r-arg { border-color: var(--warn); background: var(--warn-soft); }
+.verdict { font-size: 13px; font-weight: 600; margin-left: auto; }
+.r-ok .verdict { color: var(--ok); } .r-bad .verdict { color: var(--accent); } .r-arg .verdict { color: var(--warn); }
+.why { font-size: 14px; margin-top: 8px; }
+.why .arg { margin-top: 4px; padding-left: 10px; border-left: 3px solid var(--warn); }
+.why .arg b { font-weight: 600; }
+
+.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+.result { font-size: 15px; font-weight: 500; }
+.result .big { font-size: 22px; font-weight: 600; }
+
+.howto { font-size: 14px; }
+.howto ul { margin: 6px 0 0; padding-left: 18px; }
+.howto li { margin: 2px 0; }
+footer { max-width: 1240px; margin: 0 auto; padding: 0 24px 30px; color: var(--muted); font-size: 12.5px; }
+.panel h2 { display: flex; align-items: center; }
+.step > h3 { align-items: center; }
+.dim .name { display: inline-flex; align-items: center; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+.legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; border: 1px solid; }
+:root { --maxw: 1240px; --code-bg: var(--chip); }
+/* ---------- help kit: quick start, info tips, help drawer ---------- */
+.helpbtn { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; border-radius: 18px; padding: 5px 12px 5px 6px; font-size: 14px; }
+.helpbtn .q { width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: var(--panel); display: inline-grid; place-items: center; font-weight: 600; font-size: 13px; }
+.info { width: 18px; height: 18px; min-height: 0; padding: 0; border-radius: 50%; border: 1px solid var(--muted); background: transparent; color: var(--muted); font: italic 600 11px/1 Georgia, "Times New Roman", serif; display: inline-grid; place-items: center; cursor: pointer; vertical-align: 1px; margin-left: 6px; flex: none; text-transform: none; letter-spacing: 0; }
+.info:hover, .info:focus-visible { border-color: var(--accent); color: var(--accent); }
+.tip { position: fixed; inset: auto; margin: 0; width: min(340px, calc(100vw - 16px)); padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); box-shadow: 0 6px 24px rgba(0,0,0,.18); font-size: 13.5px; line-height: 1.45; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.tip p { margin: 0 0 6px; } .tip p:last-child { margin-bottom: 0; }
+.tip b { font-weight: 600; }
+.tip code { font-size: 12.5px; }
+.quick { max-width: var(--maxw); margin: 0 auto 4px; padding: 0 24px; }
+.quick .in { display: flex; gap: 10px 22px; align-items: center; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 10px 12px 10px 14px; font-size: 14px; }
+.quick .lead { font-weight: 600; }
+.quick ol { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0; padding: 0; list-style: none; counter-reset: q; flex: 1; }
+.quick li { counter-increment: q; display: flex; gap: 7px; align-items: baseline; }
+.quick li::before { content: counter(q); flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; display: inline-grid; place-items: center; }
+.quick .x { margin-left: auto; border: 0; background: none; font-size: 20px; line-height: 1; color: var(--muted); min-height: 28px; padding: 0 4px; }
+.quick .more { border: 0; background: none; padding: 0; min-height: 0; color: var(--accent); text-decoration: underline; font-size: 14px; }
+@media (max-width: 980px) { .quick { padding: 0 16px; } }
+@media (max-width: 700px) { .quick .lead { order: 0; } .quick .x { order: 1; } .quick ol { order: 2; flex-basis: 100%; flex-direction: column; } .quick .more { order: 3; } }
+dialog.drawer { margin: 0 0 0 auto; height: 100%; max-height: 100%; width: min(560px, 100vw); max-width: 100vw; border: 0; border-left: 1px solid var(--line); padding: 0; background: var(--panel); color: var(--ink); }
+dialog.drawer::backdrop { background: rgba(0,0,0,.35); }
+dialog.drawer .dh { position: sticky; top: 0; display: flex; align-items: center; gap: 10px; padding: 14px 18px; background: var(--panel); border-bottom: 1px solid var(--line); z-index: 1; }
+dialog.drawer .dh h2 { margin: 0; font-size: 18px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--ink); padding: 0; }
+dialog.drawer .dh button { margin-left: auto; }
+dialog.drawer .db { padding: 6px 18px 28px; font-size: 14.5px; }
+dialog.drawer details { border-bottom: 1px solid var(--line); padding: 10px 0; }
+dialog.drawer summary { cursor: pointer; font-weight: 600; font-size: 15px; }
+dialog.drawer details > div { padding-top: 8px; }
+dialog.drawer p { margin: 0 0 8px; }
+dialog.drawer ul { margin: 0 0 8px; padding-left: 18px; } dialog.drawer li { margin: 3px 0; }
+dialog.drawer table { font-size: 13.5px; }
+dialog.drawer pre { background: var(--code-bg, var(--chip)); padding: 8px; border-radius: 6px; font-size: 12.5px; overflow-x: auto; }
+kbd { font-family: "Fira Mono", ui-monospace, monospace; font-size: 12px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--bg); }
+.home { flex-basis: 100%; font-size: 13px; color: var(--muted); text-decoration: none; margin-bottom: -6px; }
+.home:hover, .home:focus-visible { color: var(--accent); }
+</style>
+</head>
+<body>
+<nav class="lang-bar" aria-label="Language / Język"><a href="../environment-trainer.html" hreflang="en" lang="en" data-lang="en">EN</a><span class="lb-sep">|</span><b aria-current="true">PL</b></nav><style>.lang-bar{position:absolute;top:8px;right:14px;z-index:50;display:flex;gap:6px;align-items:center;font:600 12.5px/1 "Fira Sans","Segoe UI",system-ui,sans-serif;background:rgba(255,255,255,.85);color:#2b2b2b;border:1px solid #dddad3;border-radius:999px;padding:5px 11px}.lang-bar a{color:#c8102e;text-decoration:none}.lang-bar a:hover{text-decoration:underline}.lang-bar b{color:#2b2b2b}.lang-bar .lb-sep{color:#9a978f;font-weight:400}.lang-bar .lb-home{font-weight:500}@media (prefers-color-scheme:dark){.lang-bar{background:rgba(36,37,40,.9);color:#e9e7e2;border-color:#3a3b3f}.lang-bar b{color:#e9e7e2}.lang-bar a{color:#ff5a6e}}@media print{.lang-bar{display:none}}</style><script>document.querySelectorAll(".lang-bar [data-lang]").forEach(function(a){a.addEventListener("click",function(){try{localStorage.setItem("agents-lang",a.dataset.lang)}catch(e){}})});</script>
+<header class="top">
+  <a class="home" href="index.html">← Wszystkie narzędzia</a>
+  <h1>Trener środowisk <span>zadań</span></h1>
+  <p>Opisz środowisko zadania (PEAS), a potem sklasyfikuj je według siedmiu wymiarów.</p>
+  <button class="helpbtn" data-open-help="" aria-haspopup="dialog"><span class="q">?</span>Pomoc</button>
+</header>
+<div class="quick" id="quick" hidden><div class="in">
+  <span class="lead">Szybki start</span>
+  <ol>
+    <li><span>Przeczytaj scenariusz i zapisz jego <b>PEAS</b>, potem porównaj z odpowiedzią wzorcową.</span></li>
+    <li><span>Wybierz jedną opcję dla każdego z <b>siedmiu wymiarów</b>. Nie wiesz? Naciśnij <b>i</b> obok wymiaru.</span></li>
+    <li><span>Naciśnij <b>Sprawdź</b> i przeczytaj każde wyjaśnienie, zwłaszcza tam, gdzie się pomyliłeś.</span></li>
+  </ol>
+  <button class="more">Pełny przewodnik</button>
+  <button class="x" aria-label="Ukryj szybki start">×</button>
+</div></div>
+
+<main>
+  <aside class="stack">
+    <section class="panel pad" id="listPanel">
+      <details open id="listDetails">
+        <summary><h2>Scenariusze</h2> <span class="small" id="listCount"></span></summary>
+        <ul id="list"></ul>
+      </details>
+    </section>
+    <section class="panel pad">
+      <h2>Twoja trafność według wymiarów<button data-tip="stats" aria-label="O trafności"></button></h2>
+      <div id="stats"></div>
+      <div class="small" id="statsNote" style="margin-top:6px"></div>
+      <button id="resetAll" style="margin-top:10px;width:100%" aria-live="polite">Wyczyść cały postęp</button>
+      <div class="small" style="margin-top:6px">Aby powtórzyć jeden scenariusz, użyj przycisku <b>Spróbuj ponownie</b> pod jego odpowiedziami.</div>
+    </section>
+  </aside>
+
+  <section class="panel scen" id="scen" aria-live="polite"></section>
+</main>
+
+<dialog class="drawer" id="help" aria-labelledby="helpTitle">
+  <div class="dh"><h2 id="helpTitle">Jak korzystać z trenera</h2><button class="close">Zamknij</button></div>
+  <div class="db">
+    <details open data-s="what"><summary>Do czego to służy?</summary><div>
+      <p>Każdy projekt agenta zaczyna się od środowiska zadania. Ćwiczysz tu dwa pierwsze kroki z rozdziału 2 Russella i Norviga: <b>opis</b> środowiska w notacji PEAS i jego <b>klasyfikację</b> według siedmiu wymiarów, które decydują, jakiego agenta potrzebujesz.</p>
+    </div></details>
+    <details data-s="how"><summary>Jak to działa</summary><div>
+      <ol>
+        <li>Wybierz scenariusz z listy (albo przechodź je po kolei przyciskiem <b>Następny scenariusz</b>).</li>
+        <li><b>PEAS</b>: najpierw zapisz własną odpowiedź. Dopiero potem naciśnij <b>Porównaj z odpowiedzią wzorcową</b>. Nie ma automatycznej oceny; chodzi o to, by zauważyć, co pominąłeś.</li>
+        <li><b>Klasyfikacja</b>: wybierz jedną opcję dla każdego wymiaru i naciśnij <b>Sprawdź</b>. Każdy wymiar dostaje wyjaśnienie.</li>
+        <li><b>Spróbuj ponownie</b> czyści twoje wybory w tym scenariuszu.</li>
+      </ol>
+      <p>Scenariusze oznaczone <i>z podręcznika</i> odpowiadają tabelom AIMA; <i>nowy przypadek</i> stosuje to samo rozumowanie do współczesnych systemów.</p>
+    </div></details>
+    <details data-s="marks"><summary>Jak oceniane są odpowiedzi</summary><div>
+      <ul>
+        <li><b style="color:var(--ok)">✓ dobrze</b>: zgodne z odpowiedzią z podręcznika.</li>
+        <li><b style="color:var(--warn)">✓ do obrony</b>: przypadek naprawdę sporny; liczy się każda opcja, której da się bronić, a argumenty każdej strony są pokazane. Przeczytaj je: na egzaminie punkty daje uzasadnienie.</li>
+        <li><b style="color:var(--accent)">✗ nie całkiem</b>: porównaj swoje rozumowanie z wyjaśnieniem.</li>
+      </ul>
+      <p>Kropka na liście pokazuje twój wynik: <span style="color:var(--ok)">●</span> wszystkie siedem dobrze, <span style="color:var(--warn)">●</span> część źle.</p>
+    </div></details>
+    <details data-s="cheat"><summary>Ściąga: siedem wymiarów</summary><div>
+      <table><thead><tr><th>Wymiar</th><th>Zapytaj siebie</th><th>pierwsza opcja</th><th>druga opcja</th></tr></thead><tbody><tr><td><b>Obserwowalność</b></td><td>Czy sensory dają pełny istotny stan?</td><td>szachownica</td><td>poker, taksówka</td></tr><tr><td><b>Agenci</b></td><td>Czy ktoś inny maksymalizuje miarę zależną ode mnie?</td><td>krzyżówka</td><td>szachy, ruch uliczny</td></tr><tr><td><b>Determinizm</b></td><td>Czy stan + akcja wyznaczają następny stan?</td><td>krzyżówka, szachy</td><td>kości, ruch uliczny</td></tr><tr><td><b>Epizodyczność</b></td><td>Czy ta decyzja wpływa na późniejsze?</td><td>wykrywanie wad</td><td>szachy, jazda</td></tr><tr><td><b>Statyczność</b></td><td>Czy świat może się zmienić, gdy myślę?</td><td>krzyżówka (szachy z zegarem: półdynamiczne)</td><td>jazda</td></tr><tr><td><b>Dyskretność</b></td><td>Skończenie wiele stanów, percepcji, akcji?</td><td>szachy</td><td>jazda</td></tr><tr><td><b>Znajomość</b></td><td>Czy wiem, co robią moje akcje?</td><td>zasady szachów</td><td>nowa gra bez instrukcji</td></tr></tbody></table>
+      <p style="margin-top:8px">Każdy wymiar ma własny przycisk <button data-tip="demo" aria-label="Przykładowy przycisk informacji"></button> z definicjami, przykładami i typowymi pułapkami.</p>
+    </div></details>
+    <details data-s="traps"><summary>Typowe pułapki</summary><div>
+      <ul>
+        <li><b>Nieznana mapa ≠ nieznane środowisko.</b> Niewidzenie stanu to częściowa obserwowalność; niewiedza, co robią twoje akcje, to środowisko nieznane.</li>
+        <li><b>Przeciwnik nie czyni świata stochastycznym.</b> Szachy są deterministyczne i wieloagentowe.</li>
+        <li><b>Poruszające się rzeczy to nie agenci.</b> Agentami są tylko byty, które optymalizują coś zależnego od ciebie.</li>
+        <li><b>„Sekwencyjne” nie znaczy tu „nie równoległe”.</b> Znaczy, że decyzje mają długofalowe skutki.</li>
+        <li><b>Odpowiedź zależy od ujęcia zadania.</b> Diagnoza z jednego zestawu objawów jest epizodyczna; diagnoza z badaniami i kontrolą – sekwencyjna. Powiedz, jak ujmujesz zadanie.</li>
+      </ul>
+    </div></details>
+    <details data-s="peas"><summary>Jak napisać dobry PEAS</summary><div>
+      <ul>
+        <li><b>P</b>: opisz pożądane <b>wyniki</b> w świecie, nie zachowania („czysta podłoga”, a nie „dużo jeździ”). Nazwij kompromisy (szybko vs. bezpiecznie).</li>
+        <li><b>E</b>: uwzględnij innych agentów i wszystko, co się zmienia (pogoda, użytkownicy).</li>
+        <li><b>A / S</b>: konkretne urządzenia albo kanały; u agentów programowych liczą się wywołania API i wiadomości.</li>
+      </ul>
+    </div></details>
+    <details data-s="data"><summary>Twój postęp</summary><div>
+      <p>Odpowiedzi i notatki PEAS zapisują się automatycznie tylko w tej przeglądarce (nic nie jest nigdzie wysyłane). Inna przeglądarka lub urządzenie zaczyna od zera. <b>Wyczyść cały postęp</b> w lewym panelu usuwa wszystko.</p>
+      <p>Skrót: <kbd>?</kbd> otwiera ten przewodnik, <kbd>Esc</kbd> go zamyka.</p>
+    </div></details>
+  </div>
+</dialog>
+<footer>Agenci AI w praktyce · Uniwersytet SWPS · klasyfikacje według: Russell i Norvig, <i>Sztuczna inteligencja. Nowe spojrzenie</i> (wyd. 4), §2.3. Postęp jest zapisywany tylko w tej przeglądarce.</footer>
+
+<script>
+"use strict";
+/* ============================================================ dimensions */
+const DIMS = [
+  { k: "obs", name: "Obserwowalność", opts: ["Fully", "Partially"],
+    q: "Czy sensory w każdej chwili dają pełny stan istotny dla wyboru akcji?" },
+  { k: "agents", name: "Agenci", opts: ["Single", "Multi"],
+    q: "Czy istnieje inny byt, którego zachowanie najlepiej opisać jako maksymalizację miary zależnej od zachowania tego agenta?" },
+  { k: "det", name: "Determinizm", opts: ["Deterministic", "Stochastic"],
+    q: "Czy następny stan jest całkowicie wyznaczony przez bieżący stan i akcję agenta?" },
+  { k: "epi", name: "Epizodyczność", opts: ["Episodic", "Sequential"],
+    q: "Czy bieżąca decyzja może wpłynąć na przyszłe decyzje?" },
+  { k: "stat", name: "Statyczność", opts: ["Static", "Semidynamic", "Dynamic"],
+    q: "Czy środowisko może się zmienić, gdy agent się namyśla? (Półdynamiczne: nie może, ale wynik zmienia się z czasem)." },
+  { k: "disc", name: "Dyskretność", opts: ["Discrete", "Continuous"],
+    q: "Czy stany, czas, percepcje i akcje przyjmują skończony zbiór odrębnych wartości?" },
+  { k: "known", name: "Znajomość", opts: ["Known", "Unknown"],
+    q: "Czy agent (albo jego projektant) zna skutki swoich akcji lub ich prawdopodobieństwa? (Chodzi o „prawa fizyki”, nie o bieżący stan)." },
+];
+
+/* ============================================================ scenarios
+   a: correct option, or an array of defensible options (contested)
+   why: explanation; args: {option: argument} for contested dimensions */
+const SCENARIOS = [
+  {
+    id: "crossword", title: "Krzyżówka", src: "AIMA",
+    text: "Program rozwiązuje krzyżówkę z gazety. Widzi całą siatkę i wszystkie hasła, wpisuje litery w kratki.",
+    peas: { P: "Poprawnie i całkowicie wypełniona siatka (ewentualnie: czas)", E: "Siatka krzyżówki i hasła", A: "Wpisywanie liter w kratki (i ich wymazywanie)", S: "Odczyt siatki i haseł" },
+    d: {
+      obs: { a: "Fully", why: "Widać całą siatkę i każde hasło; nic istotnego nie jest ukryte." },
+      agents: { a: "Single", why: "Nikt inny nie działa w tym środowisku." },
+      det: { a: "Deterministic", why: "Wpisanie litery ma dokładnie zamierzony skutek." },
+      epi: { a: "Sequential", why: "Każda litera ogranicza krzyżujące się wyrazy: wcześniejsze wybory kształtują późniejsze." },
+      stat: { a: "Static", why: "Krzyżówka czeka, gdy program myśli, i nic nie nalicza czasu." },
+      disc: { a: "Discrete", why: "Skończenie wiele kratek i liter." },
+      known: { a: "Known", why: "Zasady krzyżówki są dane." },
+    },
+  },
+  {
+    id: "chessclock", title: "Szachy z zegarem", src: "AIMA",
+    text: "Program szachowy gra partię turniejową z człowiekiem. Każdy gracz ma na zegarze 90 minut na całą partię.",
+    peas: { P: "Wygrana (remis lepszy niż przegrana); nieprzegranie na czas", E: "Szachownica, przeciwnik, zegar szachowy", A: "Ruchy figurami; naciskanie zegara", S: "Pozycja na szachownicy, ruchy przeciwnika, zegar" },
+    d: {
+      obs: { a: "Fully", why: "Widać całą szachownicę; pozycja to pełny istotny stan." },
+      agents: { a: "Multi", why: "Przeciwnik maksymalizuje własną miarę, przeciwną do naszej: rywalizacyjne środowisko wieloagentowe." },
+      det: { a: "Deterministic", why: "Ruch ma dokładnie jeden skutek. Niepewność co do przeciwnika pochodzi od drugiego agenta, nie z losowości w dynamice środowiska; AIMA klasyfikuje szachy jako deterministyczne." },
+      epi: { a: "Sequential", why: "Każdy ruch zmienia możliwości na resztę partii." },
+      stat: { a: "Semidynamic", why: "Szachownica nie zmienia się, gdy program myśli, ale jego zegar biegnie, więc zmienia się wynik." },
+      disc: { a: "Discrete", why: "Skończenie wiele pozycji i ruchów (pomijając czas na zegarze)." },
+      known: { a: "Known", why: "Zasady szachów są agentowi dane." },
+    },
+  },
+  {
+    id: "poker", title: "Poker", src: "AIMA",
+    text: "Bot gra w Texas hold'em online przy stole z pięcioma graczami-ludźmi.",
+    peas: { P: "Żetony wygrane w wielu rozdaniach", E: "Stół, talia, pozostali gracze", A: "Pas, czekanie, sprawdzenie, zakład, podbicie", S: "Własne karty, karty wspólne, zakłady innych graczy" },
+    d: {
+      obs: { a: "Partially", why: "Karty przeciwników są ukryte." },
+      agents: { a: "Multi", why: "Każdy inny gracz maksymalizuje własną wygraną, naszym kosztem." },
+      det: { a: "Stochastic", why: "Karty są tasowane i rozdawane losowo." },
+      epi: { a: "Sequential", why: "Zakłady w rozdaniu i wizerunek przy stole, budowany przez wiele rozdań, wpływają na późniejsze decyzje." },
+      stat: { a: "Static", why: "Stół czeka na decyzję bota (pomijając ewentualny limit czasu na ruch)." },
+      disc: { a: "Discrete", why: "Skończenie wiele kart i akcji licytacyjnych." },
+      known: { a: "Known", why: "Zasady i prawdopodobieństwa kart są znane; strategie przeciwników – nie, ale to kwestia wieloagentowości, a nie nieznanego środowiska." },
+    },
+  },
+  {
+    id: "backgammon", title: "Tryktrak", src: "AIMA",
+    text: "Program gra w tryktraka (backgammon) z człowiekiem. Ruchy zależą od rzutu dwiema kośćmi.",
+    peas: { P: "Wygrana partia (i stawka kostki dublującej)", E: "Plansza, kości, przeciwnik", A: "Przesuwanie pionów; dublowanie", S: "Pozycja na planszy, kości" },
+    d: {
+      obs: { a: "Fully", why: "Plansza i kości są widoczne dla obu graczy." },
+      agents: { a: "Multi", why: "Przeciwnik rywalizujący." },
+      det: { a: "Stochastic", why: "Rzut kośćmi wyznacza, które ruchy są możliwe: element losowy o znanych prawdopodobieństwach." },
+      epi: { a: "Sequential", why: "Każdy ruch wpływa na resztę partii." },
+      stat: { a: "Static", why: "Plansza nie zmienia się, gdy program myśli." },
+      disc: { a: "Discrete", why: "Skończenie wiele pozycji, wartości kości i ruchów." },
+      known: { a: "Known", why: "Zasady i prawdopodobieństwa wyników rzutu są znane." },
+    },
+  },
+  {
+    id: "taxi", title: "Automatyczna taksówka", src: "AIMA",
+    text: "Autonomiczna taksówka zabiera pasażerów w mieście i wiezie ich do celu w zwykłym ruchu ulicznym.",
+    peas: { P: "Bezpieczny, szybki, zgodny z przepisami, komfortowy przejazd; zysk; mały wpływ na innych uczestników ruchu", E: "Drogi, inne pojazdy, policja, piesi, klienci, pogoda", A: "Kierownica, gaz, hamulec, kierunkowskazy, klakson, ekran/mowa", S: "Kamery, radar, lidar, prędkościomierz, GPS, akcelerometr, czujniki silnika, mikrofon" },
+    d: {
+      obs: { a: "Partially", why: "Nie widzi za róg ani nie wie, co zamierzają inni kierowcy." },
+      agents: { a: "Multi", why: "Inni kierowcy maksymalizują własne miary, które zależą od naszej (częściowo współpraca: unikanie zderzeń; częściowo rywalizacja: miejsce parkingowe)." },
+      det: { a: "Stochastic", why: "Ruch jest nieprzewidywalny; opony pękają, silniki się psują." },
+      epi: { a: "Sequential", why: "Każdy manewr ma długofalowe skutki." },
+      stat: { a: "Dynamic", why: "Inne auta jadą dalej, gdy taksówka się namyśla; brak decyzji też jest decyzją." },
+      disc: { a: "Continuous", why: "Położenie, prędkość, czas i kąt skrętu zmieniają się w sposób ciągły." },
+      known: { a: "Known", why: "Fizyka jazdy i przepisy ruchu są w większości znane (choć nie w obcym kraju z nieznanymi przepisami)." },
+    },
+  },
+  {
+    id: "medical", title: "System diagnostyki medycznej", src: "AIMA",
+    text: "Asystent diagnostyczny zadaje pacjentowi pytania, zleca badania, interpretuje wyniki i proponuje diagnozę oraz leczenie.",
+    peas: { P: "Zdrowy pacjent, niskie koszty (badania, leczenie, czas)", E: "Pacjent, szpital, personel medyczny", A: "Pytania, zlecenia badań, diagnozy, leczenie, skierowania", S: "Wprowadzanie objawów i wyników przez ekran dotykowy/głos, wyniki badań" },
+    d: {
+      obs: { a: "Partially", why: "Sama choroba jest ukryta; obserwuje się tylko objawy i wyniki badań." },
+      agents: { a: ["Single", "Multi"], why: "Zależy od tego, co modelujemy jako agenta.",
+        args: { Single: "Proces chorobowy nie jest agentem: nie maksymalizuje niczego, co zależy od naszego zachowania (klasyfikacja AIMA).", Multi: "Oporni pacjenci i sceptyczny personel mają własne cele, które wchodzą w interakcję z decyzjami systemu." } },
+      det: { a: "Stochastic", why: "Wyniki badań, reakcje na leczenie i przebieg choroby są niepewne." },
+      epi: { a: ["Sequential", "Episodic"], why: "Zależy od zakresu zadania.",
+        args: { Sequential: "Przy badaniach, leczeniu i wizytach kontrolnych każda decyzja wpływa na późniejsze (klasyfikacja AIMA).", Episodic: "Jeśli zadanie to tylko „postaw diagnozę na podstawie danego zestawu objawów”, każdy przypadek jest niezależnym epizodem." } },
+      stat: { a: "Dynamic", why: "Stan pacjenta może się zmienić, gdy system się namyśla." },
+      disc: { a: "Continuous", why: "Zmienne fizjologiczne (temperatura, wyniki krwi) są ciągłe." },
+      known: { a: "Known", why: "Wiedza medyczna daje (przybliżone) prawdopodobieństwa wyników badań i skutków leczenia." },
+    },
+  },
+  {
+    id: "satellite", title: "Analiza zdjęć satelitarnych", src: "AIMA",
+    text: "System otrzymuje zdjęcia z satelity na orbicie i oznacza każdy obszar: las, woda, pole, zabudowa. Zdjęcia napływają stale i trzeba je przetworzyć w określonym czasie.",
+    peas: { P: "Poprawna kategoryzacja obiektów i terenu", E: "Satelita na orbicie, łącze, pogoda", A: "Wyświetlenie lub wysłanie kategoryzacji sceny", S: "Zdjęcia z cyfrowej kamery wysokiej rozdzielczości" },
+    d: {
+      obs: { a: "Fully", why: "Każde zdjęcie zawiera to, co potrzebne do jego kategoryzacji." },
+      agents: { a: "Single", why: "Nikt inny nie działa w środowisku." },
+      det: { a: "Deterministic", why: "Oznaczenie zdjęcia ma pewny skutek (klasyfikacja AIMA)." },
+      epi: { a: "Episodic", why: "Każde zdjęcie jest oznaczane niezależnie; jedna etykieta nie zmienia następnego zdjęcia." },
+      stat: { a: "Semidynamic", why: "Zdjęcie nie zmienia się, gdy system myśli, ale wynik zależy od zdążenia na czas (AIMA: półdynamiczne)." },
+      disc: { a: "Continuous", why: "Jasności i położenia pikseli traktuje się jako ciągłe." },
+      known: { a: "Known", why: "Skutek wygenerowania etykiety jest znany." },
+    },
+  },
+  {
+    id: "picking", title: "Robot sortujący części", src: "AIMA",
+    text: "Ramię robota nad taśmociągiem chwyta przejeżdżające części i wrzuca każdą do właściwego pojemnika.",
+    peas: { P: "Odsetek części we właściwych pojemnikach", E: "Taśmociąg z częściami; pojemniki", A: "Ramię przegubowe z chwytakiem", S: "Kamera, czujniki dotyku i kątów stawów" },
+    d: {
+      obs: { a: "Partially", why: "Części mogą być zasłonięte albo widoczne pod niewygodnym kątem; sensory są zaszumione." },
+      agents: { a: "Single", why: "Nic innego niczego tu nie optymalizuje." },
+      det: { a: "Stochastic", why: "Chwyt się ześlizguje, części przyjeżdżają w nieprzewidywalnych położeniach." },
+      epi: { a: "Episodic", why: "Każda część to niezależny epizod, jak w kontroli jakości na linii montażowej." },
+      stat: { a: "Dynamic", why: "Taśma jedzie dalej, gdy robot myśli." },
+      disc: { a: "Continuous", why: "Kąty ramienia i położenia części zmieniają się w sposób ciągły." },
+      known: { a: "Known", why: "Mechanika ramienia i taśmy jest znana." },
+    },
+  },
+  {
+    id: "refinery", title: "Sterownik rafinerii", src: "AIMA",
+    text: "System sterowania prowadzi fragment rafinerii: ustawia zawory, pompy i grzałki tak, by proces był wydajny i bezpieczny.",
+    peas: { P: "Czystość, uzysk, bezpieczeństwo", E: "Rafineria, surowce, operatorzy", A: "Zawory, pompy, grzałki, mieszadła, wyświetlacze", S: "Czujniki temperatury, ciśnienia, przepływu i składu chemicznego" },
+    d: {
+      obs: { a: "Partially", why: "Sensory mierzą tylko niektóre punkty procesu, z szumem." },
+      agents: { a: "Single", why: "AIMA traktuje operatorów jako część środowiska." },
+      det: { a: "Stochastic", why: "Jakość surowca się zmienia, urządzenia się zużywają." },
+      epi: { a: "Sequential", why: "Obecne nastawy wyznaczają późniejszy stan procesu." },
+      stat: { a: "Dynamic", why: "Proces chemiczny biegnie dalej, gdy sterownik decyduje." },
+      disc: { a: "Continuous", why: "Temperatury, ciśnienia i przepływy są ciągłe." },
+      known: { a: "Known", why: "Chemia i fizyka procesu są dobrze poznane." },
+    },
+  },
+  {
+    id: "tutor", title: "Interaktywny nauczyciel angielskiego", src: "AIMA",
+    text: "Aplikacja-nauczyciel daje grupie uczniów ćwiczenia i informację zwrotną po angielsku i z nimi rozmawia. Sukces mierzy się wynikami ich testów.",
+    peas: { P: "Wyniki uczniów w testach", E: "Grupa uczniów, instytucja egzaminująca", A: "Ćwiczenia, sugestie, poprawki, mowa", S: "Wpisywanie z klawiatury, głos" },
+    d: {
+      obs: { a: "Partially", why: "To, co uczniowie naprawdę rozumieją, jest ukryte; obserwuje się tylko ich odpowiedzi." },
+      agents: { a: "Multi", why: "Uczniowie to agenci z własnymi celami (niekoniecznie „nauczyć się jak najwięcej”)." },
+      det: { a: "Stochastic", why: "Reakcja ucznia na ćwiczenie jest niepewna." },
+      epi: { a: "Sequential", why: "To, czego uczniowie nauczą się teraz, wpływa na to, co potrafią później." },
+      stat: { a: "Dynamic", why: "Uczniowie działają, nudzą się albo wychodzą, gdy nauczyciel się namyśla." },
+      disc: { a: "Discrete", why: "Ćwiczenia, odpowiedzi i tekst są dyskretne (klasyfikacja AIMA)." },
+      known: { a: ["Known", "Unknown"], why: "Zależy od tego, co uznamy za „prawa” środowiska.",
+        args: { Known: "Skutki jego akcji (podanie ćwiczenia, informacja zwrotna) są projektantowi znane.", Unknown: "Jak ta konkretna grupa uczniów reaguje na każdy rodzaj ćwiczeń – tego trzeba się nauczyć." } },
+    },
+  },
+  {
+    id: "spam", title: "Filtr spamu", src: "new",
+    text: "Serwis pocztowy klasyfikuje każdą przychodzącą wiadomość jako spam albo nie-spam. Spamerzy ciągle zmieniają taktykę, żeby się przedostać.",
+    peas: { P: "Mało spamu w skrzynce, bardzo mało utraconych prawdziwych wiadomości", E: "Strumień e-maili, nadawcy (w tym spamerzy), użytkownicy", A: "Oznaczenie/przeniesienie każdej wiadomości; ewentualnie blokowanie nadawców", S: "Treść wiadomości, nagłówki, reputacja nadawcy, kliknięcia „to nie spam”" },
+    d: {
+      obs: { a: "Partially", why: "Istotny fakt (intencja nadawcy) jest ukryty; widać tylko wiadomość." },
+      agents: { a: "Multi", why: "Spamerzy maksymalizują liczbę dostarczonego spamu, która zależy od filtra: środowisko rywalizacyjne." },
+      det: { a: "Stochastic", why: "Jakie wiadomości przyjdą i jak zareagują użytkownicy – to niepewne." },
+      epi: { a: ["Episodic", "Sequential"], why: "Zależy od skali czasu.",
+        args: { Episodic: "Każda wiadomość jest klasyfikowana niezależnie; etykieta jednej nie zmienia następnej wiadomości.", Sequential: "W ciągu tygodni spamerzy dostosowują się do tego, co filtr blokuje, więc dzisiejsza polityka kształtuje jutrzejszy spam." } },
+      stat: { a: "Static", why: "Wiadomość nie zmienia się w trakcie klasyfikacji." },
+      disc: { a: "Discrete", why: "Tekst, nagłówki i etykieta są dyskretne." },
+      known: { a: "Unknown", why: "Jak wygląda spam, trzeba się nauczyć z danych – i to się ciągle zmienia." },
+    },
+  },
+  {
+    id: "music", title: "System rekomendacji muzyki", src: "new",
+    text: "Aplikacja streamingowa wybiera słuchaczowi następny utwór; słuchacz może go pominąć, polubić albo zamknąć aplikację.",
+    peas: { P: "Czas słuchania, mało pominięć, długofalowe zadowolenie i utrzymanie użytkownika", E: "Słuchacz, katalog, kontekst (pora, urządzenie)", A: "Wybór następnego utworu; wyświetlanie rekomendacji", S: "Odtworzenia, pominięcia, polubienia, wyszukiwania, sygnały kontekstu" },
+    d: {
+      obs: { a: "Partially", why: "Nastrój i preferencje słuchacza są ukryte; widać tylko kliknięcia i pominięcia." },
+      agents: { a: ["Single", "Multi"], why: "Zależy od tego, jak modelujemy słuchacza.",
+        args: { Single: "Słuchacz to część środowiska, która reaguje na rekomendacje.", Multi: "Słuchacz maksymalizuje własną przyjemność, która zależy od rekomendacji: według kryterium AIMA to (kooperacyjne) środowisko wieloagentowe." } },
+      det: { a: "Stochastic", why: "Czy dany utwór zostanie pominięty – to niepewne." },
+      epi: { a: "Sequential", why: "To, co grasz teraz, kształtuje gust słuchacza, jego sesję i to, czego się o nim dowiesz." },
+      stat: { a: ["Static", "Dynamic"], why: "Zależy od skali czasu namysłu.",
+        args: { Static: "Wybór trwa milisekundy; nic istotnego się w tym czasie nie zmienia.", Dynamic: "Bieżący utwór się kończy, a słuchacz działa dalej, niezależnie od tego, czy wybór jest gotowy." } },
+      disc: { a: "Discrete", why: "Skończony katalog i dyskretna informacja zwrotna." },
+      known: { a: "Unknown", why: "Jak słuchacz reaguje na każdy utwór (skutek każdej akcji) – tego trzeba się nauczyć." },
+    },
+  },
+  {
+    id: "roomba", title: "Robot sprzątający w nowym mieszkaniu", src: "new",
+    text: "Okrągły robot odkurzający sprząta mieszkanie, którego nigdy nie widział. Ma czujniki zderzenia, lidar i czujnik brudu i w trakcie pracy buduje mapę.",
+    peas: { P: "Powierzchnia posprzątana na jednym ładowaniu; mało hałasu; brak utykania", E: "Pokoje, meble, dywany, kable, ludzie i zwierzęta", A: "Koła, szczotki, ssanie", S: "Lidar, czujniki zderzenia, czujnik brudu, odometria kół, czujniki krawędzi" },
+    d: {
+      obs: { a: "Partially", why: "W każdej chwili odbiera tylko pobliski fragment mieszkania." },
+      agents: { a: "Single", why: "Ludzie i zwierzęta się poruszają, ale nie optymalizują niczego, co zależy od robota." },
+      det: { a: "Stochastic", why: "Koła się ślizgają, przedmioty są przestawiane, pojawia się brud." },
+      epi: { a: "Sequential", why: "To, dokąd jedzie teraz, wyznacza, co posprząta później, i stan baterii." },
+      stat: { a: "Dynamic", why: "Ludzie i zwierzęta ruszają się, gdy robot się namyśla." },
+      disc: { a: "Continuous", why: "Położenie i kierunek zmieniają się w sposób ciągły." },
+      known: { a: "Known", why: "Pułapka: mapa jest nieznana, ale to częściowa obserwowalność. „Prawa fizyki” (jak działają koła i ssanie) są znane. Znane/nieznane dotyczy skutków akcji, a nie bieżącego stanu." },
+    },
+  },
+  {
+    id: "rubik", title: "Program układający kostkę Rubika", src: "new",
+    text: "Program dostaje kolory wszystkich 54 naklejek pomieszanej kostki i zwraca ciąg obrotów ścian, który ją układa.",
+    peas: { P: "Ułożona kostka; mało ruchów; krótkie obliczenia", E: "Kostka", A: "Obroty ścian", S: "Kolory naklejek na wszystkich sześciu ścianach" },
+    d: {
+      obs: { a: "Fully", why: "Wszystkie naklejki są dane." },
+      agents: { a: "Single", why: "Nikt inny nie działa." },
+      det: { a: "Deterministic", why: "Każdy obrót ma dokładnie jeden wynik." },
+      epi: { a: "Sequential", why: "Każdy obrót zmienia pozycję, od której zaczynają się wszystkie dalsze obroty." },
+      stat: { a: "Static", why: "Kostka czeka." },
+      disc: { a: "Discrete", why: "Skończenie wiele pozycji (ok. 4,3 × 10¹⁹) i 18 podstawowych obrotów." },
+      known: { a: "Known", why: "Skutek każdego obrotu jest znany." },
+    },
+  },
+  {
+    id: "atari", title: "Atari Breakout z pikseli", src: "new",
+    text: "Agent uczenia ze wzmocnieniem (jak DQN z DeepMind) uczy się grać w Breakout. Widzi tylko piksele ekranu i wynik, nikt nie mówi mu o zasadach.",
+    peas: { P: "Wynik w grze", E: "Emulator Atari z grą Breakout", A: "Joystick: w lewo, w prawo, strzał, nic", S: "Piksele ekranu, wynik" },
+    d: {
+      obs: { a: ["Fully", "Partially"], why: "Zależy od tego, czym jest jedna percepcja.",
+        args: { Fully: "Ekran pokazuje piłkę, paletkę i cegły: cały stan gry.", Partially: "Pojedyncza klatka nie pokazuje kierunku ani prędkości piłki. Właśnie dlatego DQN używa jako percepcji czterech ostatnich klatek." } },
+      agents: { a: "Single", why: "Brak przeciwnika." },
+      det: { a: "Deterministic", why: "Emulator jest deterministyczny (testy porównawcze dodają losowe „lepkie akcje” właśnie po to, by taki nie był)." },
+      epi: { a: "Sequential", why: "Ruchy paletki teraz decydują, czy złapiesz piłkę później." },
+      stat: { a: "Dynamic", why: "Dla gracza-człowieka piłka leci dalej. (W treningu emulator czeka na agenta, co czyni środowisko w praktyce statycznym: to decyzja projektowa)." },
+      disc: { a: "Discrete", why: "Skończenie wiele pikseli, kolorów i cztery akcje." },
+      known: { a: "Unknown", why: "Agent musi się nauczyć, co robią jego akcje: środowisko w pełni obserwowalne, ale nieznane – przykład podręcznikowy." },
+    },
+  },
+  {
+    id: "llmcoder", title: "Agent LLM programujący", src: "new",
+    text: "Agent LLM dostaje zgłoszenie błędu, czyta pliki w repozytorium, uruchamia testy i edytuje kod, aż testy przejdą, a potem otwiera pull request.",
+    peas: { P: "Błąd naprawiony, testy przechodzą, mała i poprawna zmiana; czas i koszt", E: "Repozytorium, uruchamianie testów, terminal, użytkownik, CI", A: "Wywołania narzędzi: odczyt/zapis plików, uruchamianie poleceń, otwarcie PR, pytanie użytkownika", S: "Wyniki narzędzi: zawartość plików, wyniki testów, komunikaty o błędach; wiadomości użytkownika" },
+    d: {
+      obs: { a: "Partially", why: "Widzi tylko pliki i wyniki, o które poprosił, a nie cały kod naraz." },
+      agents: { a: ["Single", "Multi"], why: "Zależy od sytuacji.",
+        args: { Single: "Gdy pracuje sam na lokalnej kopii, nic innego nie działa.", Multi: "Użytkownik, recenzenci i koledzy wypychający zmiany do tej samej gałęzi mają cele, które wchodzą w interakcję z pracą agenta." } },
+      det: { a: ["Deterministic", "Stochastic"], why: "Zależy od kodu.",
+        args: { Deterministic: "Edycja pliku albo uruchomienie deterministycznych testów ma przewidywalny wynik.", Stochastic: "Niestabilne testy, wywołania sieciowe i zależności czasowe czynią wyniki niepewnymi." } },
+      epi: { a: "Sequential", why: "Każda edycja zmienia to, co zrobią późniejsze polecenia i testy." },
+      stat: { a: "Static", why: "Repozytorium nie zmienia się, gdy model myśli (chyba że ktoś inny wypchnie zmiany)." },
+      disc: { a: "Discrete", why: "Tekst, pliki i polecenia są dyskretne." },
+      known: { a: "Known", why: "Co robią jego narzędzia – wiadomo; co robi kod – jest częściowo ukryte, a to częściowa obserwowalność." },
+    },
+  },
+  {
+    id: "thermostat", title: "Inteligentny termostat", src: "new",
+    text: "Termostat włącza i wyłącza ogrzewanie, by utrzymać w salonie 21 °C, korzystając z jednego czujnika temperatury.",
+    peas: { P: "Temperatura bliska 21 °C; niskie zużycie energii", E: "Pokój, ogrzewanie, pogoda na zewnątrz, ludzie, okna", A: "Ogrzewanie wł./wył.", S: "Czujnik temperatury w pokoju" },
+    d: {
+      obs: { a: ["Fully", "Partially"], why: "Zależy od tego, co uznamy za istotne.",
+        args: { Fully: "Do sterowania wł./wył. wystarczy mu bieżąca temperatura: dlatego działa prosta reguła odruchowa.", Partially: "Otwarte okno czy temperatura na zewnątrz mają znaczenie dla dobrego sterowania, a on ich nie odbiera." } },
+      agents: { a: "Single", why: "Ludzie zmieniają warunki w pokoju, ale nie optymalizują miary zależnej od termostatu." },
+      det: { a: "Stochastic", why: "Pogoda, otwarte okna i ludzie czynią temperaturę nieprzewidywalną." },
+      epi: { a: "Sequential", why: "Grzanie teraz wpływa na temperaturę później (przeregulowanie)." },
+      stat: { a: "Dynamic", why: "Temperatura cały czas się zmienia." },
+      disc: { a: "Continuous", why: "Temperatura i czas są ciągłe (akcja jest dyskretna)." },
+      known: { a: "Known", why: "Skutek grzania jest znany." },
+    },
+  },
+  {
+    id: "rps", title: "Bot do gry w kamień–papier–nożyce", src: "new",
+    text: "Bot rozgrywa z człowiekiem 100 rund kamień–papier–nożyce. W każdej rundzie obaj wybierają jednocześnie.",
+    peas: { P: "Rundy wygrane minus rundy przegrane", E: "Przeciwnik-człowiek", A: "Kamień, papier albo nożyce", S: "Ruchy przeciwnika w poprzednich rundach" },
+    d: {
+      obs: { a: "Partially", why: "Bieżący wybór przeciwnika jest ukryty (wybierają jednocześnie)." },
+      agents: { a: "Multi", why: "Przeciwnik rywalizujący. Tu losowa gra jest racjonalna: przewidywalność można wykorzystać." },
+      det: { a: "Deterministic", why: "Przy danych wyborach obu stron wynik jest ustalony. Niepewność dotyczy drugiego agenta." },
+      epi: { a: ["Sequential", "Episodic"], why: "Zależy od przeciwnika.",
+        args: { Episodic: "Przeciw przeciwnikowi grającemu losowo każda runda jest niezależna.", Sequential: "Prawdziwi ludzie mają wzorce i reagują na twoje poprzednie ruchy; wygrywa się, ucząc się ich przez kolejne rundy." } },
+      stat: { a: "Static", why: "Nic się nie zmienia, dopóki obaj nie wybiorą." },
+      disc: { a: "Discrete", why: "Trzy akcje." },
+      known: { a: "Known", why: "Zasady są znane; strategia przeciwnika to kwestia wieloagentowości." },
+    },
+  },
+];
+
+/* ============================================================ storage */
+const KEY = "env-trainer-pl-v1";
+let store = {};
+try { store = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { store = {}; }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} }
+function rec(id) { return (store[id] = store[id] || { choices: {}, peas: {}, checked: false, peasShown: false }); }
+
+/* ============================================================ helpers */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const OPT_PL = { Fully: "W pełni", Partially: "Częściowo", Single: "Jeden", Multi: "Wielu", Deterministic: "Deterministyczne", Stochastic: "Stochastyczne", Episodic: "Epizodyczne", Sequential: "Sekwencyjne", Static: "Statyczne", Semidynamic: "Półdynamiczne", Dynamic: "Dynamiczne", Discrete: "Dyskretne", Continuous: "Ciągłe", Known: "Znane", Unknown: "Nieznane" };
+const opl = (o) => OPT_PL[o] || o;
+function accepted(sc, k) { const a = sc.d[k].a; return Array.isArray(a) ? a : [a]; }
+function verdict(sc, k, choice) {
+  if (!choice) return "none";
+  const acc = accepted(sc, k);
+  if (!acc.includes(choice)) return "bad";
+  return acc.length > 1 ? "arg" : "ok";
+}
+function scoreOf(sc) {
+  const r = store[sc.id];
+  if (!r || !r.checked) return null;
+  let s = 0;
+  for (const d of DIMS) { const v = verdict(sc, d.k, r.choices[d.k]); if (v === "ok" || v === "arg") s++; }
+  return s;
+}
+let current = 0;
+
+/* ---------- help kit ---------- */
+function helpKit(opts) {
+  // tips: {id: html}; buttons with data-tip="id" become info buttons
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  function ensureTip(id) {
+    if (document.getElementById("tip-" + id) || !opts.tips[id]) return;
+    const d = document.createElement("div");
+    d.id = "tip-" + id; d.className = "tip"; d.setAttribute("popover", ""); d.setAttribute("role", "note");
+    d.innerHTML = opts.tips[id];
+    host.appendChild(d);
+  }
+  function wireInfo(root) {
+    (root || document).querySelectorAll("[data-tip]:not([data-wired])").forEach((b) => {
+      const id = b.dataset.tip;
+      ensureTip(id);
+      b.dataset.wired = "1";
+      b.classList.add("info"); b.type = "button"; b.textContent = "i";
+      if (!b.getAttribute("aria-label")) b.setAttribute("aria-label", "Więcej informacji");
+      b.setAttribute("aria-expanded", "false");
+      b.addEventListener("click", (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const p = document.getElementById("tip-" + id);
+        if (!p) return;
+        if (typeof p.togglePopover !== "function") { alert(p.textContent); return; }
+        p._anchor = b;
+        p.togglePopover();
+      });
+    });
+  }
+  document.addEventListener("toggle", (e) => {
+    const p = e.target;
+    if (!p.classList || !p.classList.contains("tip")) return;
+    const b = p._anchor;
+    if (b) b.setAttribute("aria-expanded", e.newState === "open" ? "true" : "false");
+    if (e.newState === "open" && b) place(p);
+  }, true);
+  function place(p) {
+    const b = p._anchor; if (!b) return;
+    const r = b.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
+    if (r.bottom < 0 || r.top > innerHeight || !b.isConnected) { p.hidePopover && p.hidePopover(); return; }
+    const left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8);
+    let top = r.bottom + 8;
+    if (top + h > innerHeight - 8) top = Math.max(8, r.top - h - 8);
+    p.style.left = left + "px"; p.style.top = top + "px";
+  }
+  const replace = () => document.querySelectorAll(".tip:popover-open").forEach(place);
+  addEventListener("scroll", replace, { passive: true, capture: true });
+  addEventListener("resize", replace);
+
+  // quick start strip
+  const qk = opts.key + "-quick-hidden";
+  const quick = document.getElementById("quick");
+  let hidden = false;
+  try { hidden = localStorage.getItem(qk) === "1"; } catch (e) {}
+  if (quick) {
+    quick.hidden = hidden;
+    quick.querySelector(".x").onclick = () => { quick.hidden = true; try { localStorage.setItem(qk, "1"); } catch (e) {} };
+    const more = quick.querySelector(".more"); if (more) more.onclick = () => openHelp();
+  }
+  // drawer
+  const dlg = document.getElementById("help");
+  function openHelp(section) {
+    if (!dlg) return;
+    if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
+    if (section) { const d = dlg.querySelector('details[data-s="' + section + '"]'); if (d) { d.open = true; d.scrollIntoView({ block: "start" }); } }
+  }
+  if (dlg) {
+    dlg.querySelector(".close").onclick = () => dlg.close();
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+  }
+  document.querySelectorAll("[data-open-help]").forEach((b) => (b.onclick = () => openHelp(b.dataset.openHelp)));
+  document.addEventListener("keydown", (e) => {
+    if (e.target.closest && e.target.closest("input, textarea, select")) return;
+    if (e.key === "?" ) { e.preventDefault(); dlg && dlg.open ? dlg.close() : openHelp(); }
+  });
+  wireInfo();
+  return { wireInfo, openHelp, firstVisit: !hidden };
+}
+const TIPS = {
+ "peas": "<p><b>P</b> – miara wydajności (performance measure): jaki wynik liczy się jako sukces, oceniany po <b>stanach świata</b>, a nie po zachowaniu agenta. Często kilka sprzecznych kryteriów.</p><p><b>E</b> – środowisko (environment): wszystko, w czym agent działa, łącznie z innymi agentami.</p><p><b>A</b> – aktuatory: co agent może <b>zrobić</b>. <b>S</b> – sensory: co może <b>odebrać</b>.</p><p>Pisz hasłowo, nie zdaniami. Potem porównaj: czy pominąłeś kryterium, innego agenta, sensor?</p>",
+ "colours": "<p>Po naciśnięciu <b>Sprawdź</b>:</p><p><span style='color:var(--ok);font-weight:600'>zielone ✓ dobrze</span>: zgodne z odpowiedzią z podręcznika.<br><span style='color:var(--warn);font-weight:600'>bursztynowe ✓ do obrony</span>: przypadek sporny; twojej odpowiedzi da się bronić, pokazane są obie strony.<br><span style='color:var(--accent);font-weight:600'>czerwone ✗ nie całkiem</span>: przeczytaj wyjaśnienie.</p><p>Opcje z zieloną obwódką to odpowiedzi akceptowane.</p>",
+ "stats": "<p>Odsetek scenariuszy, w których dobrze oceniłeś dany wymiar (odpowiedzi do obrony się liczą). Czerwone paski, poniżej 70%, pokazują wymiary warte powtórki: otwórz <b>i</b> obok wymiaru i przeczytaj ponownie jego pytanie.</p><p>Zapisywane tylko w tej przeglądarce. <b>Spróbuj ponownie</b> w scenariuszu zastępuje jego wynik.</p>",
+ "dim-obs": "<p><b>W pełni obserwowalne</b>: sensory dają wszystko, co istotne dla wyboru akcji (szachy: cała szachownica).</p><p><b>Częściowo</b>: zaszumione sensory albo ukryte części stanu (karty w pokerze, zamiary innych kierowców, sąsiedni pokój).</p><p><b>Pułapka:</b> „istotne” zależy od zadania. Termostatowi może wystarczyć sama temperatura.</p>",
+ "dim-agents": "<p><b>Wieloagentowe</b> tylko wtedy, gdy inny byt najlepiej opisać jako <b>maksymalizujący miarę zależną od twojego zachowania</b> (przeciwnik w szachach, inni kierowcy). Rywalizacja albo współpraca.</p><p><b>Pułapka:</b> rzeczy, które tylko się poruszają lub zmieniają (wiatr, choroba, spadający liść), są częścią środowiska, a nie agentami.</p>",
+ "dim-det": "<p><b>Deterministyczne</b>: bieżący stan + akcja wyznaczają następny stan. <b>Stochastyczne</b>: wyniki są niepewne (kości, ruch uliczny, szum).</p><p><b>Pułapka:</b> niewiedza o tym, co zrobi <i>przeciwnik</i>, nie czyni środowiska stochastycznym: szachy są deterministyczne. A świat deterministyczny może <i>wyglądać</i> na losowy, jeśli jest tylko częściowo obserwowalny.</p>",
+ "dim-epi": "<p><b>Epizodyczne</b>: każda decyzja to osobny epizod; nie wpływa na następną (kontrola części na taśmie, klasyfikacja obrazów).</p><p><b>Sekwencyjne</b>: decyzje mają długofalowe skutki (szachy, jazda).</p><p>Zapytaj: czy zła decyzja teraz może utrudnić późniejsze?</p>",
+ "dim-stat": "<p><b>Statyczne</b>: nic się nie zmienia, gdy agent myśli (krzyżówka).</p><p><b>Dynamiczne</b>: świat idzie naprzód; brak decyzji też jest decyzją (jazda).</p><p><b>Półdynamiczne</b>: świat czeka, ale wynik zależy od czasu (szachy z zegarem).</p>",
+ "dim-disc": "<p>Dotyczy stanów, czasu, percepcji i akcji. <b>Dyskretne</b>: skończony zbiór odrębnych wartości (szachy). <b>Ciągłe</b>: wartości z kontinuum (prędkość, położenie, kąt skrętu).</p><p>Obrazy z kamery są technicznie dyskretne, ale zwykle traktuje się je jako ciągłe.</p>",
+ "dim-known": "<p>Dotyczy wiedzy agenta (lub projektanta) o <b>„prawach fizyki”</b>: co robią jego akcje. <b>Nieznane</b>: musi się ich nauczyć, jak w nowej grze wideo bez instrukcji.</p><p><b>Pułapka:</b> nieznana mapa czy zakryte karty to <i>częściowa obserwowalność</i>, a nie nieznane środowisko. Gry karciane są znane, ale częściowo obserwowalne.</p>",
+ "demo": "<p>O tak. Kliknij gdziekolwiek indziej albo naciśnij <kbd>Esc</kbd>, by zamknąć.</p>"
+};
+let HELP = null;
+
+/* ============================================================ render */
+function renderList() {
+  const done = SCENARIOS.filter((s) => store[s.id] && store[s.id].checked).length;
+  $("listCount").textContent = "· " + done + " / " + SCENARIOS.length + " gotowe";
+  $("list").innerHTML = SCENARIOS.map((s, i) => {
+    const sc = scoreOf(s);
+    const cls = sc === null ? "" : sc === DIMS.length ? "done" : "part";
+    return '<li><button data-i="' + i + '"' + (i === current ? ' aria-current="true"' : "") + '><span class="dot ' + cls + '" aria-hidden="true"></span>' + esc(s.title) + '<span class="sc">' + (sc === null ? "" : sc + "/" + DIMS.length) + "</span></button></li>";
+  }).join("");
+  $("list").querySelectorAll("button").forEach((b) => (b.onclick = () => {
+    go(Number(b.dataset.i));
+    if (matchMedia("(max-width: 900px)").matches) $("scen").scrollIntoView({ behavior: "smooth" });
+  }));
+}
+
+function renderStats() {
+  const rows = DIMS.map((d) => {
+    let n = 0, ok = 0;
+    for (const s of SCENARIOS) {
+      const r = store[s.id];
+      if (!r || !r.checked) continue;
+      n++;
+      const v = verdict(s, d.k, r.choices[d.k]);
+      if (v === "ok" || v === "arg") ok++;
+    }
+    return { d, n, ok };
+  });
+  const any = rows.some((r) => r.n > 0);
+  $("stats").innerHTML = rows.map((r) => {
+    const p = r.n ? r.ok / r.n : 0;
+    return '<div class="bar' + (r.n && p < 0.7 ? " weak" : "") + '"><span>' + r.d.name + '</span><span class="track"><span class="fill" style="width:' + (p * 100).toFixed(0) + '%; display:block"></span></span><span class="pct">' + (r.n ? Math.round(p * 100) + "%" : "–") + "</span></div>";
+  }).join("");
+  const weak = rows.filter((r) => r.n >= 3 && r.ok / r.n < 0.7).map((r) => r.d.name);
+  $("statsNote").textContent = !any ? "Sprawdź scenariusz, by zobaczyć swoją trafność." : weak.length ? "Warto powtórzyć: " + weak.join(", ") + ". Przeczytaj ponownie pytanie przy każdym z tych wymiarów." : "Odpowiedzi do obrony w spornych wymiarach liczą się jako dobre.";
+}
+
+function renderScenario() {
+  const sc = SCENARIOS[current], r = rec(sc.id);
+  const P = [["P", "P – miara wydajności"], ["E", "E – środowisko"], ["A", "A – aktuatory"], ["S", "S – sensory"]];
+  let h = '<div class="pad"><h1>' + esc(sc.title) + '</h1><div class="meta"><span>Scenariusz ' + (current + 1) + " z " + SCENARIOS.length + "</span>" + (sc.src === "AIMA" ? '<span class="tag">z podręcznika</span>' : '<span class="tag">nowy przypadek</span>') + '</div><p class="desc">' + esc(sc.text) + "</p></div>";
+
+  h += '<div class="step pad"><h3><span class="n">1</span>Opisz PEAS<button data-tip="peas" aria-label="Jak napisać PEAS"></button></h3><p class="lead">Najpierw zapisz własną odpowiedź, potem porównaj. Nie ma jednego poprawnego sformułowania; sprawdź, czy nie pominąłeś czegoś ważnego.</p><div class="peas">';
+  for (const [k, lab] of P) {
+    h += '<div><label for="peas-' + k + '"><b>' + k + "</b>" + lab.slice(1) + '</label><textarea id="peas-' + k + '" data-k="' + k + '" placeholder="…">' + esc(r.peas[k] || "") + "</textarea>";
+    if (r.peasShown) h += '<div class="ref"><span class="k">Odpowiedź wzorcowa</span>' + esc(sc.peas[k]) + "</div>";
+    h += "</div>";
+  }
+  h += '</div><div class="actions"><button id="showPeas">' + (r.peasShown ? "Ukryj odpowiedź wzorcową" : "Porównaj z odpowiedzią wzorcową") + "</button></div></div>";
+
+  h += '<div class="step pad"><h3><span class="n">2</span>Sklasyfikuj środowisko zadania<button data-tip="colours" aria-label="Jak oceniane są odpowiedzi"></button></h3><p class="lead">Wybierz jedną opcję dla każdego wymiaru. Niektóre przypadki są naprawdę sporne; liczy się każda odpowiedź, której da się bronić, i zobaczysz argumenty.</p><div class="dims">';
+  for (const d of DIMS) {
+    const ch = r.choices[d.k], v = r.checked ? verdict(sc, d.k, ch) : "none";
+    const cls = r.checked ? (v === "ok" ? " r-ok" : v === "arg" ? " r-arg" : " r-bad") : "";
+    const vt = !r.checked ? "" : v === "ok" ? "✓ dobrze" : v === "arg" ? "✓ do obrony" : v === "none" ? "✗ brak odpowiedzi" : "✗ nie całkiem";
+    h += '<fieldset class="dim' + cls + '" style="margin:0"><legend class="sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">' + d.name + '</legend><div class="hd"><span class="name">' + d.name + '<button data-tip="dim-' + d.k + '" aria-label="O wymiarze ' + d.name + '"></button></span><span class="q">' + esc(d.q) + '</span><span class="verdict">' + vt + '</span></div><div class="opts">';
+    const acc = accepted(sc, d.k);
+    for (const o of d.opts) {
+      const mark = r.checked && acc.includes(o) ? " correct" : "";
+      h += '<label><input type="radio" name="d-' + d.k + '" value="' + o + '"' + (ch === o ? " checked" : "") + (r.checked ? " disabled" : "") + '><span class="' + mark.trim() + '">' + opl(o) + "</span></label>";
+    }
+    h += "</div>";
+    if (r.checked) {
+      const info = sc.d[d.k];
+      h += '<div class="why">' + (Array.isArray(info.a) ? "<b>Sporne.</b> " : "<b>" + esc(opl(info.a)) + ".</b> ") + esc(info.why);
+      if (info.args) for (const o in info.args) h += '<div class="arg"><b>' + esc(opl(o)) + ":</b> " + esc(info.args[o]) + "</div>";
+      h += "</div>";
+    }
+    h += "</fieldset>";
+  }
+  h += "</div>";
+  const s = scoreOf(sc);
+  h += '<div class="actions">';
+  if (!r.checked) h += '<button class="primary" id="check">Sprawdź odpowiedzi</button><span class="small" id="checkMsg"></span>';
+  else h += '<span class="result"><span class="big">' + s + "/" + DIMS.length + "</span> " + (s === DIMS.length ? "Świetnie." : "Przeczytaj wyjaśnienia powyżej.") + '</span><button id="retry">Spróbuj ponownie</button>';
+  h += '<span style="flex:1"></span><button id="prev"' + (current === 0 ? " disabled" : "") + '>← Poprzedni</button><button id="next"' + (current === SCENARIOS.length - 1 ? " disabled" : "") + ">Następny scenariusz →</button></div></div>";
+
+  $("scen").innerHTML = h;
+
+  $("scen").querySelectorAll("textarea").forEach((t) => (t.oninput = () => { r.peas[t.dataset.k] = t.value; save(); }));
+  $("showPeas").onclick = () => { r.peasShown = !r.peasShown; save(); renderScenario(); };
+  $("scen").querySelectorAll("input[type=radio]").forEach((inp) => (inp.onchange = () => { r.choices[inp.name.slice(2)] = inp.value; save(); const m = $("checkMsg"); if (m) m.textContent = ""; }));
+  if ($("check")) $("check").onclick = () => {
+    const missing = DIMS.filter((d) => !r.choices[d.k]).length;
+    if (missing) { $("checkMsg").textContent = "Bez odpowiedzi: " + missing + (missing === 1 ? " wymiar." : missing < 5 ? " wymiary." : " wymiarów."); return; }
+    r.checked = true; save(); renderAll();
+  };
+  if ($("retry")) $("retry").onclick = () => { r.checked = false; r.choices = {}; save(); renderAll(); };
+  $("prev").onclick = () => go(current - 1);
+  $("next").onclick = () => go(current + 1);
+  if (HELP) HELP.wireInfo($("scen"));
+}
+
+function renderAll() { renderList(); renderStats(); renderScenario(); }
+function go(i) {
+  current = Math.max(0, Math.min(SCENARIOS.length - 1, i));
+  try { history.replaceState(null, "", "#" + SCENARIOS[current].id); } catch (e) {}
+  renderAll();
+  window.scrollTo({ top: Math.min(window.scrollY, $("scen").offsetTop - 10) });
+}
+
+$("resetAll").onclick = () => {
+  const b = $("resetAll");
+  if (!b.dataset.armed) {
+    b.dataset.armed = "1";
+    b.textContent = "Kliknij ponownie, by usunąć wszystkie odpowiedzi";
+    b.classList.add("primary");
+    b._t = setTimeout(() => { delete b.dataset.armed; b.textContent = "Wyczyść cały postęp"; b.classList.remove("primary"); }, 4000);
+    return;
+  }
+  clearTimeout(b._t); delete b.dataset.armed; b.classList.remove("primary");
+  store = {}; save(); current = 0;
+  try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+  renderAll();
+  b.textContent = "Postęp wyczyszczony ✓";
+  setTimeout(() => { b.textContent = "Wyczyść cały postęp"; }, 2500);
+};
+
+const fromHash = SCENARIOS.findIndex((s) => "#" + s.id === location.hash);
+if (fromHash >= 0) current = fromHash;
+HELP = helpKit({ key: "et", tips: TIPS });
+renderAll();
+</script>
+</body>
+</html>

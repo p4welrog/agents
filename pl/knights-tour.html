@@ -1,0 +1,1462 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Problem skoczka szachowego</title>
+
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            line-height: 1.6;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .app {
+            max-width: 1200px;
+            margin: 0 auto;
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        }
+        h1, h2, h3 { color: #333; }
+        h3 { margin-bottom: 6px; }
+        .board-container {
+            display: flex;
+            justify-content: center;
+            max-width: 100%;
+            overflow-x: auto;
+            margin-bottom: 10px;
+        }
+        .field { margin-bottom: 10px; }
+        .field > label { display: block; margin-bottom: 5px; }
+        .field select, .field input[type=number] { width: 100%; padding: 5px; box-sizing: border-box; }
+        .checkbox { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 8px; }
+        .checkbox input { margin-top: 5px; }
+        button {
+            transition: background-color 0.2s, filter 0.2s;
+            padding: 8px 14px; font-size: 15px; color: white;
+            border: none; border-radius: 4px; cursor: pointer;
+        }
+        button:hover:not(:disabled) { filter: brightness(0.9); }
+        button:disabled { background-color: #ccc !important; cursor: default; }
+        button.small { padding: 5px 10px; font-size: 13px; background: #546e7a; }
+        .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+        select, input { border: 1px solid #ddd; border-radius: 4px; }
+        .cell:not(.running):hover { box-shadow: inset 0 0 0 3px rgba(0, 128, 0, 0.5); }
+        .stats td { padding: 2px 8px 2px 0; }
+        .note { font-size: 12px; color: #666; margin: 5px 0 0; }
+        .warn {
+            padding: 8px 10px; margin: 10px 0; border-radius: 4px;
+            background: #fff8e6; color: #8a4b00; font-size: 14px;
+        }
+        .panel { padding: 10px; background: #f5f5f5; border-radius: 4px; margin-bottom: 10px; }
+        table.data { border-collapse: collapse; font-size: 13px; width: 100%; }
+        table.data th, table.data td { border-bottom: 1px solid #e0e0e0; padding: 4px 6px; text-align: left; white-space: nowrap; }
+        table.data td.num, table.data th.num { text-align: right; }
+        .table-wrap { overflow-x: auto; }
+        .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: #555; margin: 4px 0 10px; }
+        .legend span.sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
+        .section { margin-top: 24px; }
+        @media (max-width: 768px) {
+            .flex-container { flex-direction: column; }
+        }
+    </style>
+</head>
+<body>
+<nav class="lang-bar" aria-label="Language / Język"><a href="./" class="lb-home">⌂ Strona główna</a><span class="lb-sep">·</span><a href="../knights-tour.html" hreflang="en" lang="en" data-lang="en">EN</a><span class="lb-sep">|</span><b aria-current="true">PL</b></nav><style>.lang-bar{position:absolute;top:8px;right:14px;z-index:50;display:flex;gap:6px;align-items:center;font:600 12.5px/1 "Fira Sans","Segoe UI",system-ui,sans-serif;background:rgba(255,255,255,.85);color:#2b2b2b;border:1px solid #dddad3;border-radius:999px;padding:5px 11px}.lang-bar a{color:#c8102e;text-decoration:none}.lang-bar a:hover{text-decoration:underline}.lang-bar b{color:#2b2b2b}.lang-bar .lb-sep{color:#9a978f;font-weight:400}.lang-bar .lb-home{font-weight:500}@media (prefers-color-scheme:dark){.lang-bar{background:rgba(36,37,40,.9);color:#e9e7e2;border-color:#3a3b3f}.lang-bar b{color:#e9e7e2}.lang-bar a{color:#ff5a6e}}@media print{.lang-bar{display:none}}</style><script>document.querySelectorAll(".lang-bar [data-lang]").forEach(function(a){a.addEventListener("click",function(){try{localStorage.setItem("agents-lang",a.dataset.lang)}catch(e){}})});</script>
+    <div id="root"></div>
+
+    <!--
+        Logika algorytmu (zwykły JS, bez Babela). Te same funkcje działają w trybie animacji
+        (wątek główny) i w Web Workerze (tryb natychmiastowy, porównanie, mapa cieplna),
+        więc liczba kroków jest wszędzie identyczna. Konwencje są zgodne z Zadaniem 1.
+    -->
+    <script>
+        // Kolejności sprawdzania ruchów; x w prawo, y w dół (indeks wiersza, plansza[y][x]).
+        const MOVE_ORDERS = {
+            // RUCHY z Zadania 1 i materiałów kursu.
+            pdf: [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]],
+            // Kolejność alternatywna.
+            standard: [[2, 1], [1, 2], [-1, 2], [-2, 1], [-2, -1], [-1, -2], [1, -2], [2, -1]],
+            // Przeciwnie do ruchu wskazówek zegara, od ruchu „w górę i w lewo”.
+            ccw: [[-1, -2], [-2, -1], [-2, 1], [-1, 2], [1, 2], [2, 1], [2, -1], [1, -2]]
+        };
+
+        // Deterministyczny generator liczb losowych (ziarno -> powtarzalne przebiegi).
+        function mulberry32(a) {
+            return function () {
+                a |= 0; a = a + 0x6D2B79F5 | 0;
+                let t = Math.imul(a ^ a >>> 15, 1 | a);
+                t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+                return ((t ^ t >>> 14) >>> 0) / 4294967296;
+            };
+        }
+
+        // Sąsiedzi (ruchy skoczka) każdego pola; numer pola = y * n + x.
+        function buildNeighbors(n, moves) {
+            const nb = [];
+            for (let y = 0; y < n; y++) {
+                for (let x = 0; x < n; x++) {
+                    const list = [];
+                    for (const [dx, dy] of moves) {
+                        const nx = x + dx, ny = y + dy;
+                        if (nx >= 0 && nx < n && ny >= 0 && ny < n) list.push(ny * n + nx);
+                    }
+                    nb.push(list);
+                }
+            }
+            return nb;
+        }
+
+        // Stan przeszukiwania dla danej konfiguracji.
+        // cfg: { n, startCell, warnsdorff, tie, order, seed, closed, limit, parityCheck }
+        function setupSolver(cfg) {
+            const rng = mulberry32(cfg.seed >>> 0);
+            let moves;
+            if (cfg.order === 'random') {
+                moves = MOVE_ORDERS.standard.map(m => m.slice());
+                for (let i = moves.length - 1; i > 0; i--) {
+                    const j = Math.floor(rng() * (i + 1));
+                    const tmp = moves[i]; moves[i] = moves[j]; moves[j] = tmp;
+                }
+            } else {
+                moves = (MOVE_ORDERS[cfg.order] || MOVE_ORDERS.standard).map(m => m.slice());
+            }
+            const N = cfg.n * cfg.n;
+            const nb = buildNeighbors(cfg.n, moves);
+            const visited = new Int32Array(N);
+            visited[cfg.startCell] = 1;
+            const startNb = new Uint8Array(N);
+            for (const c of nb[cfg.startCell]) startNb[c] = 1;
+            return { nb, N, visited, rng, moves, startNb };
+        }
+
+        // Liczba nieodwiedzonych pól osiągalnych z pola (stopień Warnsdorffa).
+        function degree(cell, nb, visited) {
+            let c = 0;
+            const l = nb[cell];
+            for (let i = 0; i < l.length; i++) if (visited[l[i]] === 0) c++;
+            return c;
+        }
+
+        // Dozwolone ruchy z pola w kolejności, w jakiej algorytm je sprawdzi.
+        // Warnsdorff: rosnąco wg stopnia; remisy według cfg.tie:
+        //   'order'  — kolejność ruchów (sortowanie stabilne, jak w Zadaniu 1),
+        //   'pohl'   — mniejsza suma stopni sąsiadów kandydata (reguła Pohla),
+        //   'random' — losowo (z ziarnem).
+        function candidates(S, cfg, cell) {
+            const out = [];
+            const l = S.nb[cell];
+            for (let i = 0; i < l.length; i++) if (S.visited[l[i]] === 0) out.push(l[i]);
+            if (!cfg.warnsdorff || out.length < 2) return out;
+            const k = out.length;
+            const d = new Array(k), t = new Array(k);
+            for (let i = 0; i < k; i++) d[i] = degree(out[i], S.nb, S.visited);
+            if (cfg.tie === 'pohl') {
+                for (let i = 0; i < k; i++) {
+                    S.visited[out[i]] = -1;              // ruch hipotetyczny
+                    let s = 0;
+                    for (const c of S.nb[out[i]]) if (S.visited[c] === 0) s += degree(c, S.nb, S.visited);
+                    S.visited[out[i]] = 0;
+                    t[i] = s;
+                }
+            } else if (cfg.tie === 'random') {
+                for (let i = 0; i < k; i++) t[i] = S.rng();
+            } else {
+                for (let i = 0; i < k; i++) t[i] = 0;
+            }
+            const idx = out.map((_, i) => i).sort((a, b) => (d[a] - d[b]) || (t[a] - t[b]) || (a - b));
+            return idx.map(i => out[i]);
+        }
+
+        // Trasa zamknięta: ostatnie pole musi sąsiadować ze startem, więc gdy wszystkie pola sąsiednie
+        // startu są odwiedzone (a trasa niepełna), powrót jest niemożliwy.
+        function closedDeadEnd(S, cfg) {
+            return cfg.closed && degree(cfg.startCell, S.nb, S.visited) === 0;
+        }
+
+        // Argument parzystości: dla nieparzystego n trasa otwarta zaczyna się na polu z x + y parzystym,
+        // a trasa zamknięta w ogóle nie istnieje.
+        function parityImpossible(cfg) {
+            const n = cfg.n, x = cfg.startCell % n, y = Math.floor(cfg.startCell / n);
+            return n % 2 === 1 && (cfg.closed || (x + y) % 2 === 1);
+        }
+
+        // Próbkowanie głębokości rekurencji do wykresu (stała pamięć: próbka co `every` kroków;
+        // po zapełnieniu bufora co druga próbka jest usuwana, a `every` się podwaja).
+        // Próbka data[i] odpowiada krokowi 1 + i * every.
+        function makeSampler(max) {
+            return {
+                every: 1, data: [], max: max,
+                push(step, depth) {
+                    if ((step - 1) % this.every !== 0) return;
+                    this.data.push(depth);
+                    if (this.data.length >= this.max) {
+                        this.data = this.data.filter((_, i) => i % 2 === 0);
+                        this.every *= 2;
+                    }
+                }
+            };
+        }
+
+        // Wersja synchroniczna (Web Worker).
+        // Krok = jedno wywołanie rec(), czyli odwiedzenie węzła drzewa przeszukiwań (Zadanie 1, punkt 4).
+        // Przeszukiwanie kończy się po `limit` krokach bez trasy (Zadanie 1, punkt 5).
+        function solveSync(cfg, onProgress, progressEvery) {
+            if (cfg.parityCheck && parityImpossible(cfg)) {
+                return { solved: false, limitHit: false, parity: true, steps: 0, backtracks: 0, maxDepth: 1,
+                         path: [cfg.startCell], samples: [], sampleEvery: 1 };
+            }
+            const S = setupSolver(cfg);
+            const N = S.N;
+            const path = [cfg.startCell];
+            const st = { steps: 0, backtracks: 0, maxDepth: 1, limitHit: false };
+            const smp = makeSampler(1000);
+            const limit = cfg.limit || 0;
+            let nextReport = progressEvery;
+
+            function rec(cell, depth) {
+                st.steps++;
+                if (depth > st.maxDepth) st.maxDepth = depth;
+                smp.push(st.steps, depth);
+                if (st.steps >= nextReport) {
+                    nextReport += progressEvery;
+                    onProgress(st, path, smp);
+                }
+                if (depth === N) return !cfg.closed || S.startNb[cell] === 1;
+                if (limit > 0 && st.steps >= limit) { st.limitHit = true; return false; }
+                if (closedDeadEnd(S, cfg)) return false;
+                const cand = candidates(S, cfg, cell);
+                for (let i = 0; i < cand.length; i++) {
+                    const c = cand[i];
+                    S.visited[c] = depth + 1;
+                    path.push(c);
+                    if (rec(c, depth + 1)) return true;
+                    if (st.limitHit) return false;
+                    S.visited[c] = 0;
+                    path.pop();
+                    st.backtracks++;
+                }
+                return false;
+            }
+
+            const solved = rec(cfg.startCell, 1);
+            return {
+                solved,
+                limitHit: st.limitHit,
+                parity: false,
+                steps: st.steps,
+                backtracks: st.backtracks,
+                maxDepth: st.maxDepth,
+                path: path.slice(),
+                samples: smp.data.slice(),
+                sampleEvery: smp.every
+            };
+        }
+
+        // Zadania: { type: 'run', cfg } albo { type: 'heatmap', cfg }.
+        function handleJob(m, post) {
+            if (m.type === 'run') {
+                const t0 = performance.now();
+                const r = solveSync(m.cfg, (st, path, smp) => {
+                    post({
+                        type: 'progress',
+                        steps: st.steps, backtracks: st.backtracks, maxDepth: st.maxDepth,
+                        depth: path.length, path: path.slice(),
+                        samples: smp.data.slice(), sampleEvery: smp.every,
+                        elapsed: performance.now() - t0
+                    });
+                }, 250000);
+                post(Object.assign({ type: 'done', elapsed: performance.now() - t0 }, r));
+            } else if (m.type === 'heatmap') {
+                const n = m.cfg.n;
+                for (let c = 0; c < n * n; c++) {
+                    const t0 = performance.now();
+                    const r = solveSync(Object.assign({}, m.cfg, { startCell: c }), function () {}, Infinity);
+                    post({
+                        type: 'cell', cell: c,
+                        solved: r.solved, limitHit: r.limitHit, impossible: r.parity,
+                        steps: r.steps, backtracks: r.backtracks,
+                        elapsed: performance.now() - t0
+                    });
+                }
+                post({ type: 'done' });
+            }
+        }
+
+        // Źródło Web Workera złożone z tych samych funkcji.
+        const WORKER_SRC = `
+            const MOVE_ORDERS = ${JSON.stringify(MOVE_ORDERS)};
+            ${mulberry32.toString()}
+            ${buildNeighbors.toString()}
+            ${setupSolver.toString()}
+            ${degree.toString()}
+            ${candidates.toString()}
+            ${closedDeadEnd.toString()}
+            ${parityImpossible.toString()}
+            ${makeSampler.toString()}
+            ${solveSync.toString()}
+            ${handleJob.toString()}
+            onmessage = (e) => handleJob(e.data, (msg) => postMessage(msg));
+        `;
+    </script>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useMemo } = React;
+
+        const MIN_SIZE = 5;
+        const MAX_SIZE = 20;   // limit wizualizacji; sam algorytm działa dla dowolnego n >= 5
+        const LIMITS = [
+            { value: 1e6, label: '1 000 000' },
+            { value: 1e7, label: '10 000 000 (Zadanie 1)' },
+            { value: 1e8, label: '100 000 000' },
+            { value: 0, label: 'bez limitu' }
+        ];
+        const HEAT_LIMITS = [
+            { value: 1e5, label: '100 000' },
+            { value: 1e6, label: '1 000 000' },
+            { value: 1e7, label: '10 000 000' }
+        ];
+        const ORDER_LABELS = {
+            pdf: 'RUCHY z Zadania 1: (1,2), (2,1), (2,−1), (1,−2), …',
+            standard: 'Alternatywna: (2,1), (1,2), (−1,2), (−2,1), …',
+            ccw: 'Przeciwnie do ruchu wskazówek zegara',
+            random: 'Losowa (z ziarnem)'
+        };
+        const ORDER_SHORT = { standard: 'alternatywna', pdf: 'RUCHY', ccw: 'przeciwna', random: 'losowa' };
+        const TIE_LABELS = {
+            order: 'Kolejność ruchów (Zadanie 1)',
+            pohl: 'Reguła Pohla (suma stopni sąsiadów)',
+            random: 'Losowo (z ziarnem)'
+        };
+        const TIE_SHORT = { order: 'kolejność', pohl: 'Pohl', random: 'losowo' };
+
+        const STATUS = {
+            idle:     { text: 'Gotowy', bg: '#f5f5f5', color: 'black' },
+            running:  { text: 'Szukanie...', bg: '#f5f5f5', color: 'black' },
+            paused:   { text: 'Wstrzymano – użyj „Następny krok” lub „Wznów”.', bg: '#eef4ff', color: '#1a4f9c' },
+            solved:   { text: 'znaleziono – trasa została znaleziona.', bg: '#e6ffe6', color: 'green' },
+            failed:   { text: 'brak trasy – przeszukano całe drzewo.', bg: '#fff0f0', color: 'red' },
+            parity:   { text: 'brak trasy – wykluczone przez sprawdzenie parzystości, bez przeszukiwania (0 kroków).', bg: '#fff0f0', color: 'red' },
+            limit:    { text: 'przekroczono limit – limit kroków osiągnięty przed końcem przeszukiwania.', bg: '#fff8e6', color: '#b35900' },
+            stopped:  { text: 'Przerwano przez użytkownika.', bg: '#fff8e6', color: '#b35900' },
+            compared: { text: 'Porównanie zakończone – na planszy wynik wariantu z heurystyką Warnsdorffa.', bg: '#e6ffe6', color: 'green' },
+            heatdone: { text: 'Mapa cieplna gotowa – kliknij pole mapy, aby ustawić je jako startowe.', bg: '#e6ffe6', color: 'green' },
+            error:    { text: 'Błąd uruchomienia obliczeń.', bg: '#fff0f0', color: 'red' }
+        };
+        // Nazwy wyników jak w Zadaniu 1, punkt 7.
+        const HISTORY_STATUS = {
+            solved: 'znaleziono', failed: 'brak trasy', parity: 'brak trasy (parzystość)', limit: 'przekroczono limit', stopped: 'przerwano'
+        };
+
+        const EMPTY_STATS = { steps: 0, backtracks: 0, depth: 0, maxDepth: 0, elapsed: null };
+        const EMPTY_SAMPLES = { data: [], every: 1, total: 0 };
+
+        // Tysiące oddzielone spacjami, jak w materiałach kursu (8 250 733).
+        const fmt = (v) => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
+        const fmtShort = (v) => {
+            if (v < 1e3) return String(v);
+            if (v < 1e6) return (v / 1e3).toFixed(v < 1e4 ? 1 : 0).replace('.', ',') + 'k';
+            return (v / 1e6).toFixed(v < 1e7 ? 1 : 0).replace('.', ',') + 'M';
+        };
+        const fmtTime = (ms) => ms == null ? '—' : `${(ms / 1000).toFixed(ms < 10000 ? 2 : 1).replace('.', ',')} s`;
+        const range = (k) => Array.from({ length: k }, (_, i) => i);
+        const ABORT = Symbol('abort');
+        const resultStatus = (r) => r.solved ? 'solved' : r.limitHit ? 'limit' : r.parity ? 'parity' : 'failed';
+        const usesSeed = (cfg) => cfg.order === 'random' || (cfg.warnsdorff && cfg.tie === 'random');
+        const algLabel = (cfg) => cfg.warnsdorff ? `Warnsdorff (remisy: ${TIE_SHORT[cfg.tie]})` : 'Z powrotami, bez heurystyki';
+
+        const lerpColor = (a, b, t) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',')})`;
+        const HEAT_LOW = [255, 243, 196];
+        const HEAT_HIGH = [183, 28, 28];
+
+        // Głębokość rekurencji w funkcji numeru kroku.
+        const DepthChart = ({ samples, N }) => {
+            const { data, every, total } = samples;
+            if (!data || data.length < 2) {
+                return <p className="note">Wykres pojawi się po uruchomieniu algorytmu.</p>;
+            }
+            const W = 460, H = 150, pl = 36, pr = 10, pt = 10, pb = 24;
+            const maxStep = Math.max(total, 1 + (data.length - 1) * every, 2);
+            const px = (s) => pl + (s - 1) / (maxStep - 1) * (W - pl - pr);
+            const py = (d) => pt + (1 - d / N) * (H - pt - pb);
+            const pts = data.map((d, i) => `${px(1 + i * every).toFixed(1)},${py(d).toFixed(1)}`).join(' ');
+            return (
+                <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: W, display: 'block' }}>
+                    <line x1={pl} y1={py(0)} x2={W - pr} y2={py(0)} stroke="#999" />
+                    <line x1={pl} y1={pt} x2={pl} y2={py(0)} stroke="#999" />
+                    <line x1={pl} y1={py(N)} x2={W - pr} y2={py(N)} stroke="#2e7d32" strokeDasharray="4 3" />
+                    <text x={pl - 4} y={py(N) + 4} fontSize="10" textAnchor="end" fill="#2e7d32">{N}</text>
+                    <text x={pl - 4} y={py(0) + 4} fontSize="10" textAnchor="end" fill="#666">0</text>
+                    <text x={pl} y={H - 6} fontSize="10" fill="#666">1</text>
+                    <text x={W - pr} y={H - 6} fontSize="10" textAnchor="end" fill="#666">{fmtShort(maxStep)} kroków</text>
+                    <text x={(W + pl) / 2} y={H - 6} fontSize="10" textAnchor="middle" fill="#666">numer kroku</text>
+                    <polyline points={pts} fill="none" stroke="#1565c0" strokeWidth="1.5" strokeLinejoin="round" />
+                </svg>
+            );
+        };
+
+        const KnightsTourApp = () => {
+            // Parametry
+            const [boardSize, setBoardSize] = useState(8);
+            const [startX, setStartX] = useState(0);
+            const [startY, setStartY] = useState(0);
+            const [algorithm, setAlgorithm] = useState('backtracking');
+            const [tie, setTie] = useState('order');
+            const [order, setOrder] = useState('pdf');
+            const [seed, setSeed] = useState(1);
+            const [closed, setClosed] = useState(false);
+            const [mode, setMode] = useState('animate');       // 'animate' | 'instant'
+            const [speed, setSpeed] = useState(100);
+            const [limit, setLimit] = useState(1e7);
+            const [parityCheck, setParityCheck] = useState(true);
+            const [heatLimit, setHeatLimit] = useState(1e6);
+            const [showDegrees, setShowDegrees] = useState(true);
+
+            // Stan
+            const [path, setPath] = useState([]);
+            const [status, setStatus] = useState('idle');
+            const [task, setTask] = useState(null);            // 'single' | 'compare' | 'heatmap'
+            const [stats, setStats] = useState(EMPTY_STATS);
+            const [samples, setSamples] = useState(EMPTY_SAMPLES);
+            const [candView, setCandView] = useState(null);
+            const [history, setHistory] = useState([]);
+            const [compare, setCompare] = useState(null);
+            const [heat, setHeat] = useState(null);
+            const [flash, setFlash] = useState('');
+
+            const busy = status === 'running' || status === 'paused';
+
+            // Sterowanie wykonaniem
+            const speedRef = useRef(speed);
+            const ctrlRef = useRef({ paused: false, waiters: new Set() });
+            const workerRef = useRef(null);
+            const jobResolveRef = useRef(null);
+            const runIdRef = useRef(0);
+            const liveRef = useRef({ cfg: null, mode: null, stats: EMPTY_STATS });
+            const lastCfgRef = useRef(null);
+
+            useEffect(() => { speedRef.current = speed; }, [speed]);
+
+            const n = boardSize;
+            const N = n * n;
+            const startCell = startY * n + startX;
+
+            // Trasa otwarta: dla nieparzystego n musi zaczynać się na polu z x + y parzystym
+            // (n² pól, kolory na przemian, więc start i koniec na kolorze, którego jest więcej).
+            const openImpossible = !closed && n % 2 === 1 && (startX + startY) % 2 === 1;
+            // Trasa zamknięta: cykl w grafie dwudzielnym ma parzystą długość, więc n musi być parzyste.
+            const closedImpossible = closed && n % 2 === 1;
+
+            const cfgFor = (alg, extra = {}) => ({
+                n, startCell,
+                warnsdorff: alg === 'warnsdorff',
+                tie, order, seed, closed, parityCheck,
+                limit: 0,
+                ...extra
+            });
+
+            // ---------- reset ----------
+            const resetResult = () => {
+                setPath([]);
+                setStatus('idle');
+                setStats(EMPTY_STATS);
+                setSamples(EMPTY_SAMPLES);
+                setCandView(null);
+                setCompare(null);
+                lastCfgRef.current = null;
+            };
+            const resetAll = () => { resetResult(); setHeat(null); };
+
+            const changeSize = (newSize) => {
+                setBoardSize(newSize);
+                setStartX(x => Math.min(x, newSize - 1));
+                setStartY(y => Math.min(y, newSize - 1));
+                resetAll();
+            };
+            const changeStart = (x, y) => { setStartX(x); setStartY(y); resetResult(); };
+            const changeParam = (setter) => (value) => { setter(value); resetAll(); };
+
+            // ---------- historia ----------
+            const addHistory = (cfg, modeLabel, statusKey, s) => {
+                setHistory(h => [{
+                    id: Date.now() + Math.random(),
+                    n: cfg.n,
+                    start: `(${cfg.startCell % cfg.n}, ${Math.floor(cfg.startCell / cfg.n)})`,
+                    alg: algLabel(cfg),
+                    order: ORDER_SHORT[cfg.order],
+                    seed: usesSeed(cfg) ? cfg.seed : '—',
+                    closed: cfg.closed ? 'zamknięta' : 'otwarta',
+                    parity: cfg.parityCheck ? 'wł.' : 'wył.',
+                    mode: modeLabel,
+                    status: statusKey,
+                    steps: s.steps, backtracks: s.backtracks, elapsed: s.elapsed
+                }, ...h].slice(0, 30));
+            };
+
+            // ---------- animacja: przerywalne oczekiwanie z pauzą ----------
+            const wait = (ms) => new Promise((resolve) => {
+                const ctrl = ctrlRef.current;
+                const w = { resolve, timer: null };
+                ctrl.waiters.add(w);
+                if (!ctrl.paused) {
+                    w.timer = setTimeout(() => { ctrl.waiters.delete(w); resolve(true); }, ms);
+                }
+            });
+            const releaseWaiters = (value) => {
+                const ctrl = ctrlRef.current;
+                ctrl.waiters.forEach(w => { clearTimeout(w.timer); ctrl.waiters.delete(w); w.resolve(value); });
+            };
+
+            const terminateWorker = () => {
+                if (workerRef.current) {
+                    workerRef.current.terminate();
+                    workerRef.current = null;
+                }
+            };
+
+            useEffect(() => () => {
+                runIdRef.current++;
+                releaseWaiters(false);
+                terminateWorker();
+            }, []);
+
+            // ---------- tryb animacji ----------
+            const runAnimated = async (cfg) => {
+                const id = runIdRef.current;
+                const S = setupSolver(cfg);
+                const tour = [cfg.startCell];
+                const st = { steps: 0, backtracks: 0, maxDepth: 1 };
+                const smp = makeSampler(1000);
+                const stack = [];          // kandydaci każdego węzła na bieżącej ścieżce
+                const t0 = performance.now();
+
+                const publish = () => {
+                    if (runIdRef.current !== id) return;
+                    const s = {
+                        steps: st.steps, backtracks: st.backtracks,
+                        depth: tour.length, maxDepth: st.maxDepth,
+                        elapsed: performance.now() - t0
+                    };
+                    liveRef.current.stats = s;
+                    setPath(tour.slice());
+                    setStats(s);
+                    setSamples({ data: smp.data.slice(), every: smp.every, total: st.steps });
+                    const top = stack[stack.length - 1];
+                    setCandView(top ? { from: top.from, items: top.items, tried: top.tried } : null);
+                };
+
+                const rec = async (cell, depth) => {
+                    st.steps++;
+                    if (depth > st.maxDepth) st.maxDepth = depth;
+                    smp.push(st.steps, depth);
+                    if (depth === S.N) {
+                        publish();
+                        return !cfg.closed || S.startNb[cell] === 1;
+                    }
+                    if (closedDeadEnd(S, cfg)) { publish(); return false; }
+                    const cand = candidates(S, cfg, cell);
+                    const entry = {
+                        from: cell,
+                        items: cand.map(c => ({ cell: c, deg: degree(c, S.nb, S.visited) })),
+                        tried: -1
+                    };
+                    stack.push(entry);
+                    publish();
+                    for (let i = 0; i < cand.length; i++) {
+                        const c = cand[i];
+                        entry.tried = i;
+                        S.visited[c] = depth + 1;
+                        tour.push(c);
+                        publish();
+                        if (!(await wait(speedRef.current))) throw ABORT;
+                        if (await rec(c, depth + 1)) return true;
+                        S.visited[c] = 0;
+                        tour.pop();
+                        st.backtracks++;
+                        publish();
+                        if (!(await wait(speedRef.current / 2))) throw ABORT;
+                    }
+                    stack.pop();
+                    return false;
+                };
+
+                if (cfg.parityCheck && parityImpossible(cfg)) {
+                    const s = { steps: 0, backtracks: 0, depth: 1, maxDepth: 1, elapsed: 0 };
+                    liveRef.current.stats = s;
+                    setStats(s);
+                    setStatus('parity');
+                    setTask(null);
+                    addHistory(cfg, 'animacja', 'parity', s);
+                    return;
+                }
+                try {
+                    const solved = await rec(cfg.startCell, 1);
+                    if (runIdRef.current !== id) return;
+                    publish();
+                    const k = solved ? 'solved' : 'failed';
+                    setStatus(k);
+                    setTask(null);
+                    addHistory(cfg, 'animacja', k, liveRef.current.stats);
+                } catch (e) {
+                    if (e !== ABORT) {
+                        console.error(e);
+                        setStatus('error');
+                        setTask(null);
+                    }
+                }
+            };
+
+            // ---------- Web Worker ----------
+            // Zwraca Promise z komunikatem końcowym ('done'), {type:'error'} albo null po „Przerwij”.
+            const runJob = (msg, onEvent) => new Promise((resolve) => {
+                const id = runIdRef.current;
+                jobResolveRef.current = resolve;
+                const finish = (v) => {
+                    if (jobResolveRef.current === resolve) jobResolveRef.current = null;
+                    resolve(v);
+                };
+                const post = (m) => {
+                    if (runIdRef.current !== id) return;
+                    if (m.type === 'done') finish(m);
+                    else onEvent(m);
+                };
+                let w;
+                try {
+                    const url = URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' }));
+                    w = new Worker(url);
+                    URL.revokeObjectURL(url);
+                } catch (e) {
+                    // Awaryjnie: obliczenia w wątku głównym (strona zamarza do ich końca).
+                    console.warn('Web Worker niedostępny, obliczenia w wątku głównym.', e);
+                    setTimeout(() => handleJob(msg, post), 50);
+                    return;
+                }
+                workerRef.current = w;
+                w.onmessage = (e) => {
+                    if (e.data.type === 'done' && workerRef.current === w) terminateWorker();
+                    post(e.data);
+                };
+                w.onerror = (e) => {
+                    console.error(e);
+                    if (workerRef.current === w) terminateWorker();
+                    if (runIdRef.current === id) finish({ type: 'error' });
+                };
+                w.postMessage(msg);
+            });
+
+            const applyProgress = (m) => {
+                if (m.type !== 'progress') return;
+                const s = {
+                    steps: m.steps, backtracks: m.backtracks,
+                    depth: m.depth, maxDepth: m.maxDepth, elapsed: m.elapsed
+                };
+                liveRef.current.stats = s;
+                setPath(m.path);
+                setStats(s);
+                setSamples({ data: m.samples, every: m.sampleEvery, total: m.steps });
+            };
+
+            const applyResult = (r) => {
+                const s = {
+                    steps: r.steps, backtracks: r.backtracks,
+                    depth: r.path.length, maxDepth: r.maxDepth, elapsed: r.elapsed
+                };
+                liveRef.current.stats = s;
+                setPath(r.path);
+                setStats(s);
+                setSamples({ data: r.samples, every: r.sampleEvery, total: r.steps });
+                return s;
+            };
+
+            const failJob = () => { setStatus('error'); setTask(null); };
+
+            // ---------- tryb natychmiastowy ----------
+            const runInstant = async (cfg) => {
+                const r = await runJob({ type: 'run', cfg }, applyProgress);
+                if (!r) return;
+                if (r.type === 'error') return failJob();
+                const s = applyResult(r);
+                const k = resultStatus(r);
+                setStatus(k);
+                setTask(null);
+                addHistory(cfg, 'natychmiast', k, s);
+            };
+
+            // ---------- start / pauza / krok / przerwanie ----------
+            const begin = (taskName, startPaused = false) => {
+                runIdRef.current++;
+                ctrlRef.current = { paused: startPaused, waiters: new Set() };
+                setStatus(startPaused ? 'paused' : 'running');
+                setTask(taskName);
+            };
+
+            const startSingle = (startPaused = false) => {
+                if (busy) return;
+                const animate = mode === 'animate';
+                const cfg = cfgFor(algorithm, { limit: animate ? 0 : limit });
+                begin('single', startPaused && animate);
+                liveRef.current = { cfg, mode: animate ? 'animacja' : 'natychmiast', stats: EMPTY_STATS };
+                lastCfgRef.current = cfg;
+                setPath([startCell]);
+                setStats({ steps: 0, backtracks: 0, depth: 1, maxDepth: 1, elapsed: 0 });
+                setSamples(EMPTY_SAMPLES);
+                setCandView(null);
+                setCompare(null);
+                if (animate) runAnimated(cfg);
+                else runInstant(cfg);
+            };
+
+            const handlePause = () => {
+                const ctrl = ctrlRef.current;
+                ctrl.paused = true;
+                ctrl.waiters.forEach(w => { clearTimeout(w.timer); w.timer = null; });
+                setStatus('paused');
+            };
+            const handleResume = () => {
+                ctrlRef.current.paused = false;
+                releaseWaiters(true);
+                setStatus('running');
+            };
+            const handleStep = () => {
+                if (!busy) { startSingle(true); return; }
+                releaseWaiters(true);
+            };
+
+            const handleStop = () => {
+                runIdRef.current++;
+                releaseWaiters(false);
+                terminateWorker();
+                if (jobResolveRef.current) {
+                    const r = jobResolveRef.current;
+                    jobResolveRef.current = null;
+                    r(null);
+                }
+                if (task === 'single' && liveRef.current.cfg) {
+                    addHistory(liveRef.current.cfg, liveRef.current.mode, 'stopped', liveRef.current.stats);
+                }
+                setStatus('stopped');
+                setTask(null);
+            };
+
+            // ---------- porównanie ----------
+            const runCompare = async () => {
+                if (busy) return;
+                begin('compare');
+                setCandView(null);
+                const results = {};
+                setCompare({});
+                for (const alg of ['backtracking', 'warnsdorff']) {
+                    const cfg = cfgFor(alg, { limit });
+                    liveRef.current = { cfg, mode: 'porównanie', stats: EMPTY_STATS };
+                    lastCfgRef.current = cfg;
+                    setPath([startCell]);
+                    setStats({ steps: 0, backtracks: 0, depth: 1, maxDepth: 1, elapsed: 0 });
+                    setSamples(EMPTY_SAMPLES);
+                    const r = await runJob({ type: 'run', cfg }, applyProgress);
+                    if (!r) return;
+                    if (r.type === 'error') return failJob();
+                    const s = applyResult(r);
+                    results[alg] = { ...s, status: resultStatus(r) };
+                    setCompare({ ...results });
+                    addHistory(cfg, 'porównanie', results[alg].status, s);
+                }
+                setStatus('compared');
+                setTask(null);
+            };
+
+            // ---------- mapa cieplna pól startowych ----------
+            const runHeatmap = async () => {
+                if (busy) return;
+                begin('heatmap');
+                const cfg = cfgFor(algorithm, { limit: heatLimit });
+                const cells = new Array(N).fill(null);
+                let done = 0;
+                setHeat({ cells: cells.slice(), done: 0, cfg });
+                const r = await runJob({ type: 'heatmap', cfg }, (m) => {
+                    if (m.type !== 'cell') return;
+                    cells[m.cell] = m;
+                    done++;
+                    setHeat({ cells: cells.slice(), done, cfg });
+                });
+                if (!r) return;
+                if (r.type === 'error') return failJob();
+                setStatus('heatdone');
+                setTask(null);
+            };
+
+            // ---------- eksport ----------
+            const order1 = useMemo(() => {
+                const m = new Int32Array(N);
+                path.forEach((c, i) => { m[c] = i + 1; });
+                return m;
+            }, [path, N]);
+
+            const matrix = () => range(n).map(y => range(n).map(x => order1[y * n + x]));
+
+            const showFlash = (text) => {
+                setFlash(text);
+                setTimeout(() => setFlash(f => (f === text ? '' : f)), 2500);
+            };
+
+            const copyMatrix = async () => {
+                const text = matrix().map(r => r.join('\t')).join('\n');
+                try {
+                    await navigator.clipboard.writeText(text);
+                } catch (e) {
+                    const ta = document.createElement('textarea');
+                    ta.value = text;
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand('copy');
+                    ta.remove();
+                }
+                showFlash('Macierz skopiowana do schowka (kolumny oddzielone tabulatorem).');
+            };
+
+            const download = (name, content, type) => {
+                const blob = new Blob([content], { type });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = name;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            };
+
+            const exportCsv = () => {
+                const text = '\ufeff' + matrix().map(r => r.join(';')).join('\r\n');
+                download(`trasa_skoczka_${n}x${n}.csv`, text, 'text/csv;charset=utf-8');
+            };
+
+            const exportJson = () => {
+                const cfg = lastCfgRef.current;
+                const data = {
+                    n,
+                    start: { x: startX, y: startY },
+                    algorytm: cfg ? algLabel(cfg) : null,
+                    ruchy: cfg ? setupSolver(cfg).moves : null,
+                    trasaZamknieta: cfg ? cfg.closed : closed,
+                    sprawdzanieParzystosci: cfg ? cfg.parityCheck : parityCheck,
+                    limitKrokow: cfg ? (cfg.limit || null) : null,
+                    ziarno: cfg && usesSeed(cfg) ? cfg.seed : null,
+                    wspolrzedne: 'x = kolumna od lewej, y = wiersz od góry, oba od 0; plansza[y][x]',
+                    status: HISTORY_STATUS[status] || status,
+                    kroki: stats.steps,
+                    cofniecia: stats.backtracks,
+                    czas_ms: stats.elapsed == null ? null : Math.round(stats.elapsed),
+                    sciezka: path.map(c => [c % n, Math.floor(c / n)]),
+                    plansza: matrix()
+                };
+                download(`trasa_skoczka_${n}x${n}.json`, JSON.stringify(data, null, 2), 'application/json');
+            };
+
+            // ---------- widok kandydatów ----------
+            const currentCell = path.length ? path[path.length - 1] : startCell;
+
+            const candMap = useMemo(() => {
+                const m = new Map();
+                if (!candView || !showDegrees || mode !== 'animate') return m;
+                candView.items.forEach((it, i) => {
+                    let state = 'pending';
+                    if (i < candView.tried) state = 'failed';
+                    else if (i === candView.tried) state = it.cell === currentCell ? 'chosen' : 'failed';
+                    m.set(it.cell, { deg: it.deg, state, rank: i + 1 });
+                });
+                return m;
+            }, [candView, showDegrees, mode, currentCell]);
+
+            const CAND_COLORS = {
+                pending: { bg: '#ffeb3b', fg: '#000' },
+                chosen:  { bg: '#43a047', fg: '#fff' },
+                failed:  { bg: '#e53935', fg: '#fff' }
+            };
+
+            // ---------- plansza ----------
+            const cellSize = n <= 10 ? 44 : n <= 14 ? 36 : 28;
+            const labelSize = 18;
+
+            const renderBoard = () => {
+                const boardPx = n * cellSize;
+                const center = (c) => [
+                    (c % n) * cellSize + cellSize / 2,
+                    Math.floor(c / n) * cellSize + cellSize / 2
+                ];
+                const points = path.map(c => center(c).join(',')).join(' ');
+                const numFont = cellSize >= 40 ? 12 : 10;
+                const badge = cellSize >= 40 ? 22 : 18;
+                const closedDone = closed && status !== 'running' && status !== 'paused' && path.length === N && N > 1
+                    && (status === 'solved' || status === 'compared');
+
+                return (
+                    <div style={{
+                        display: 'grid',
+                        gridTemplateColumns: `${labelSize}px ${boardPx}px`,
+                        gridTemplateRows: `${labelSize}px ${boardPx}px`
+                    }}>
+                        <div />
+                        <div style={{ display: 'flex' }}>
+                            {range(n).map(x => (
+                                <div key={x} style={{ width: cellSize, textAlign: 'center', fontSize: 11, color: '#666', lineHeight: `${labelSize}px` }}>{x}</div>
+                            ))}
+                        </div>
+                        <div>
+                            {range(n).map(y => (
+                                <div key={y} style={{ height: cellSize, lineHeight: `${cellSize}px`, fontSize: 11, color: '#666', textAlign: 'center' }}>{y}</div>
+                            ))}
+                        </div>
+
+                        <div style={{ position: 'relative', width: boardPx, height: boardPx }}>
+                            <div style={{
+                                display: 'grid',
+                                gridTemplateColumns: `repeat(${n}, ${cellSize}px)`,
+                                gridTemplateRows: `repeat(${n}, ${cellSize}px)`
+                            }}>
+                                {range(N).map(c => {
+                                    const x = c % n, y = Math.floor(c / n);
+                                    const num = order1[c];
+                                    const isStart = c === startCell;
+                                    const isCurrent = c === currentCell;
+                                    const cand = candMap.get(c);
+                                    return (
+                                        <div
+                                            key={c}
+                                            className={`cell ${busy ? 'running' : ''}`}
+                                            title={`(${x}, ${y})`}
+                                            style={{
+                                                backgroundColor: (x + y) % 2 === 0 ? '#eed4ac' : '#8b4513',
+                                                width: cellSize, height: cellSize,
+                                                display: 'flex', justifyContent: 'center', alignItems: 'center',
+                                                position: 'relative',
+                                                boxSizing: 'border-box',
+                                                outline: isStart ? '3px solid #2e7d32' : cand ? `2px dashed ${CAND_COLORS[cand.state].bg}` : 'none',
+                                                outlineOffset: isStart ? '-3px' : '-2px',
+                                                cursor: busy ? 'default' : 'pointer'
+                                            }}
+                                            onClick={() => { if (!busy) changeStart(x, y); }}
+                                        >
+                                            {num > 0 && !isCurrent && (
+                                                <div style={{
+                                                    fontSize: numFont, color: 'white',
+                                                    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+                                                    borderRadius: '50%',
+                                                    width: badge, height: badge,
+                                                    display: 'flex', justifyContent: 'center', alignItems: 'center',
+                                                    zIndex: 2
+                                                }}>
+                                                    {num}
+                                                </div>
+                                            )}
+                                            {isCurrent && (
+                                                <div style={{
+                                                    fontSize: Math.round(cellSize * 0.6),
+                                                    color: '#1b5e20', fontWeight: 'bold',
+                                                    zIndex: 3, lineHeight: 1,
+                                                    textShadow: '0 0 3px white'
+                                                }}>
+                                                    ♘
+                                                </div>
+                                            )}
+                                            {isCurrent && num > 0 && (
+                                                <div style={{
+                                                    position: 'absolute', right: 2, bottom: 1,
+                                                    fontSize: 10, color: 'white',
+                                                    backgroundColor: 'rgba(0,0,0,0.7)',
+                                                    borderRadius: 3, padding: '0 3px', zIndex: 3
+                                                }}>
+                                                    {num}
+                                                </div>
+                                            )}
+                                            {cand && (
+                                                <div
+                                                    title={`Kandydat nr ${cand.rank}: ${cand.deg} dalszych ruchów`}
+                                                    style={{
+                                                        position: 'absolute', left: 1, top: 1,
+                                                        fontSize: 10, fontWeight: 'bold', lineHeight: '14px',
+                                                        minWidth: 14, textAlign: 'center',
+                                                        backgroundColor: CAND_COLORS[cand.state].bg,
+                                                        color: CAND_COLORS[cand.state].fg,
+                                                        borderRadius: 3, zIndex: 4,
+                                                        textDecoration: cand.state === 'failed' ? 'line-through' : 'none'
+                                                    }}>
+                                                    {cand.deg}
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+
+                            <svg
+                                width={boardPx} height={boardPx}
+                                style={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none', zIndex: 1 }}
+                            >
+                                {path.length > 1 && (
+                                    <polyline
+                                        points={points}
+                                        fill="none"
+                                        stroke="rgba(220, 0, 0, 0.75)"
+                                        strokeWidth="2"
+                                        strokeLinejoin="round"
+                                    />
+                                )}
+                                {closedDone && (() => {
+                                    const [x1, y1] = center(path[path.length - 1]);
+                                    const [x2, y2] = center(path[0]);
+                                    return <line x1={x1} y1={y1} x2={x2} y2={y2}
+                                        stroke="rgba(220, 0, 0, 0.75)" strokeWidth="2" strokeDasharray="5 4" />;
+                                })()}
+                            </svg>
+                        </div>
+                    </div>
+                );
+            };
+
+            // ---------- mapa cieplna ----------
+            const renderHeat = () => {
+                if (!heat) return null;
+                const solvedSteps = heat.cells.filter(c => c && c.solved).map(c => c.steps);
+                const lo = solvedSteps.length ? Math.min(...solvedSteps) : 1;
+                const hi = solvedSteps.length ? Math.max(...solvedSteps) : 1;
+                const lLo = Math.log(lo), lHi = Math.log(hi);
+                const hs = n <= 10 ? 44 : n <= 14 ? 36 : 28;
+                const counts = {
+                    solved: solvedSteps.length,
+                    limit: heat.cells.filter(c => c && c.limitHit).length,
+                    failed: heat.cells.filter(c => c && !c.solved && !c.limitHit).length
+                };
+                return (
+                    <div>
+                        <p className="note" style={{ marginBottom: 6 }}>
+                            {algLabel(heat.cfg)}, kolejność ruchów: {ORDER_SHORT[heat.cfg.order]},
+                            trasa {heat.cfg.closed ? 'zamknięta' : 'otwarta'}, sprawdzanie parzystości {heat.cfg.parityCheck ? 'wł.' : 'wył.'}
+                            {usesSeed(heat.cfg) ? `, ziarno ${heat.cfg.seed}` : ''},
+                            limit {fmt(heat.cfg.limit)} kroków na pole. Postęp: {heat.done} / {N}.
+                        </p>
+                        <div className="board-container" style={{ justifyContent: 'flex-start' }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: `repeat(${n}, ${hs}px)`, gridTemplateRows: `repeat(${n}, ${hs}px)`, gap: 1, background: '#ddd', padding: 1 }}>
+                                {range(N).map(c => {
+                                    const r = heat.cells[c];
+                                    const x = c % n, y = Math.floor(c / n);
+                                    let bg = '#fafafa', fg = '#999', text = '…', title = `(${x}, ${y}): liczenie…`;
+                                    if (r) {
+                                        if (r.solved) {
+                                            const t = lHi > lLo ? (Math.log(r.steps) - lLo) / (lHi - lLo) : 0;
+                                            bg = lerpColor(HEAT_LOW, HEAT_HIGH, t);
+                                            fg = t > 0.55 ? '#fff' : '#000';
+                                            text = fmtShort(r.steps);
+                                            title = `(${x}, ${y}): znaleziono, ${fmt(r.steps)} kroków, ${fmt(r.backtracks)} cofnięć`;
+                                        } else if (r.limitHit) {
+                                            bg = '#9e9e9e'; fg = '#fff';
+                                            text = '≥' + fmtShort(heat.cfg.limit);
+                                            title = `(${x}, ${y}): przekroczono limit (${fmt(heat.cfg.limit)} kroków)`;
+                                        } else {
+                                            bg = '#263238'; fg = '#fff';
+                                            text = '✗';
+                                            title = r.impossible
+                                                ? `(${x}, ${y}): brak trasy (sprawdzenie parzystości, 0 kroków)`
+                                                : `(${x}, ${y}): brak trasy (przeszukano całe drzewo, ${fmt(r.steps)} kroków)`;
+                                        }
+                                    }
+                                    return (
+                                        <div key={c} title={title}
+                                            onClick={() => { if (!busy) changeStart(x, y); }}
+                                            style={{
+                                                background: bg, color: fg, fontSize: hs >= 40 ? 11 : 9,
+                                                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                                cursor: busy ? 'default' : 'pointer',
+                                                outline: c === startCell ? '2px solid #2e7d32' : 'none',
+                                                outlineOffset: '-2px'
+                                            }}>
+                                            {text}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                        <div className="legend">
+                            <span><span className="sw" style={{ background: lerpColor(HEAT_LOW, HEAT_HIGH, 0) }} />najmniej kroków ({fmtShort(lo)})</span>
+                            <span><span className="sw" style={{ background: lerpColor(HEAT_LOW, HEAT_HIGH, 1) }} />najwięcej kroków ({fmtShort(hi)}), skala logarytmiczna</span>
+                            <span><span className="sw" style={{ background: '#9e9e9e' }} />przekroczono limit ({counts.limit})</span>
+                            <span><span className="sw" style={{ background: '#263238' }} />brak trasy ({counts.failed})</span>
+                            <span>znaleziono: {counts.solved}</span>
+                        </div>
+                    </div>
+                );
+            };
+
+            // ---------- render ----------
+            let statusInfo = STATUS[status];
+            if (status === 'running' && task === 'compare') statusInfo = { ...statusInfo, text: 'Porównywanie obu wariantów...' };
+            if (status === 'running' && task === 'heatmap') statusInfo = { ...statusInfo, text: `Liczenie mapy cieplnej: ${heat ? heat.done : 0} / ${N} pól...` };
+
+            const canPause = busy && task === 'single' && mode === 'animate';
+            const canStep = mode === 'animate' && (!busy || (status === 'paused' && task === 'single'));
+            const hasPath = path.length > 0;
+
+            const ratio = compare && compare.backtracking && compare.warnsdorff
+                ? compare.backtracking.steps / Math.max(compare.warnsdorff.steps, 1) : null;
+
+            return (
+                <div className="app">
+                    <h1 style={{ textAlign: 'center' }}>Problem skoczka szachowego</h1>
+
+                    <div style={{ display: 'flex', gap: '20px', marginBottom: '20px', flexWrap: 'wrap' }} className="flex-container">
+                        <div style={{ flex: 1, minWidth: '300px' }}>
+                            <h2>Parametry</h2>
+
+                            <div className="field">
+                                <label>Rozmiar szachownicy n × n:</label>
+                                <select value={boardSize} disabled={busy} onChange={(e) => changeSize(Number(e.target.value))}>
+                                    {range(MAX_SIZE - MIN_SIZE + 1).map(i => (
+                                        <option key={i} value={MIN_SIZE + i}>{MIN_SIZE + i} × {MIN_SIZE + i}</option>
+                                    ))}
+                                </select>
+                                <p className="note">Górny limit {MAX_SIZE} wynika z wizualizacji – sam algorytm działa dla dowolnego n ≥ 5.</p>
+                            </div>
+
+                            <div className="field">
+                                <label>Pole startowe:</label>
+                                <div style={{ display: 'flex', gap: '10px' }}>
+                                    <div>
+                                        x:{' '}
+                                        <select value={startX} disabled={busy} style={{ padding: '5px' }}
+                                            onChange={(e) => changeStart(Number(e.target.value), startY)}>
+                                            {range(n).map(i => <option key={i} value={i}>{i}</option>)}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        y:{' '}
+                                        <select value={startY} disabled={busy} style={{ padding: '5px' }}
+                                            onChange={(e) => changeStart(startX, Number(e.target.value))}>
+                                            {range(n).map(i => <option key={i} value={i}>{i}</option>)}
+                                        </select>
+                                    </div>
+                                </div>
+                                <p className="note">x – kolumna (od lewej), y – wiersz (od góry), oba liczone od 0; pole to plansza[y][x]. Pole startowe można też kliknąć na szachownicy.</p>
+                            </div>
+
+                            <label className="checkbox">
+                                <input type="checkbox" checked={parityCheck} disabled={busy}
+                                    onChange={(e) => changeParam(setParityCheck)(e.target.checked)} />
+                                <span>Sprawdzanie parzystości (Zadanie 1, punkt 6): dla nieparzystego n zwróć <i>brak trasy</i> i 0 kroków
+                                    bez przeszukiwania, gdy z pola startowego trasa nie może istnieć</span>
+                            </label>
+
+                            <label className="checkbox">
+                                <input type="checkbox" checked={closed} disabled={busy}
+                                    onChange={(e) => changeParam(setClosed)(e.target.checked)} />
+                                <span>Trasa zamknięta (ostatnie pole musi być o ruch skoczka od pola startowego) – poza zakresem Zadania 1</span>
+                            </label>
+                            {closed && (
+                                <p className="note" style={{ marginTop: -4, marginBottom: 10 }}>
+                                    Dodatkowe odcięcie: gdy wszystkie pola sąsiadujące ze startem są odwiedzone, gałąź jest
+                                    porzucana (powrót byłby niemożliwy). Bez niego heurystyka Warnsdorffa, która
+                                    „nie wie” o warunku powrotu, potrafi potrzebować setek milionów kroków.
+                                </p>
+                            )}
+
+                            {openImpossible && (
+                                <div className="warn">
+                                    Dla nieparzystego n trasa otwarta może zaczynać się tylko na polu z x + y parzystym, więc z tego pola
+                                    trasa nie istnieje. {parityCheck
+                                        ? 'Przy włączonym sprawdzaniu parzystości przebieg kończy się od razu: brak trasy, 0 kroków.'
+                                        : 'Przy wyłączonym sprawdzaniu parzystości algorytm przeszuka całe drzewo i zakończy się wynikiem brak trasy.'}
+                                </div>
+                            )}
+                            {closedImpossible && (
+                                <div className="warn">
+                                    Dla nieparzystego n trasa zamknięta nie istnieje (cykl na przemian zmienia kolor pól, więc ma
+                                    parzystą długość, a n² jest nieparzyste).
+                                </div>
+                            )}
+
+                            <div className="field">
+                                <label>Wariant:</label>
+                                <select value={algorithm} disabled={busy} onChange={(e) => changeParam(setAlgorithm)(e.target.value)}>
+                                    <option value="backtracking">Bez heurystyki (przeszukiwanie z powrotami)</option>
+                                    <option value="warnsdorff">Przeszukiwanie z powrotami z heurystyką Warnsdorffa</option>
+                                </select>
+                            </div>
+
+                            {algorithm === 'warnsdorff' && (
+                                <div className="field">
+                                    <label>Rozstrzyganie remisów (Warnsdorff):</label>
+                                    <select value={tie} disabled={busy} onChange={(e) => changeParam(setTie)(e.target.value)}>
+                                        {Object.entries(TIE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                                    </select>
+                                    <p className="note">
+                                        Zadanie 1 wymaga rozstrzygania remisów kolejnością ruchów (sortowanie stabilne). Reguła Pohla
+                                        wybiera spośród pól o równym stopniu to, którego sąsiedzi mają najmniejszą łączną liczbę
+                                        dalszych ruchów – heurystyka zastosowana o poziom głębiej.
+                                    </p>
+                                </div>
+                            )}
+
+                            <div className="field">
+                                <label>Kolejność ruchów:</label>
+                                <select value={order} disabled={busy} onChange={(e) => changeParam(setOrder)(e.target.value)}>
+                                    {Object.entries(ORDER_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                                </select>
+                                <p className="note">
+                                    Zadanie 1 wymaga listy RUCHY. Bez heurystyki kolejność jest ukrytą heurystyką – potrafi
+                                    zmienić liczbę kroków o rzędy wielkości. Z heurystyką Warnsdorffa rozstrzyga remisy.
+                                </p>
+                            </div>
+
+                            {(order === 'random' || (algorithm === 'warnsdorff' && tie === 'random')) && (
+                                <div className="field">
+                                    <label>Ziarno losowania:</label>
+                                    <input type="number" value={seed} disabled={busy}
+                                        onChange={(e) => changeParam(setSeed)(parseInt(e.target.value, 10) || 0)} />
+                                    <p className="note">To samo ziarno daje zawsze ten sam przebieg i tę samą liczbę kroków.</p>
+                                </div>
+                            )}
+
+                            <div className="field">
+                                <label>Tryb:</label>
+                                <select value={mode} disabled={busy} onChange={(e) => setMode(e.target.value)}>
+                                    <option value="animate">Animacja</option>
+                                    <option value="instant">Natychmiast (bez animacji)</option>
+                                </select>
+                                <p className="note">Bez heurystyki algorytm może potrzebować milionów kroków – do ich policzenia użyj trybu „Natychmiast”.</p>
+                            </div>
+
+                            {mode === 'animate' && (
+                                <div className="field">
+                                    <label>Opóźnienie animacji (ms):</label>
+                                    <input type="range" min="0" max="1000" step="10" value={speed}
+                                        onChange={(e) => setSpeed(Number(e.target.value))} style={{ width: '100%' }} />
+                                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                        <span>Szybko</span><span>{speed} ms</span><span>Wolno</span>
+                                    </div>
+                                    <label className="checkbox" style={{ marginTop: 6 }}>
+                                        <input type="checkbox" checked={showDegrees} onChange={(e) => setShowDegrees(e.target.checked)} />
+                                        <span>Pokaż kandydatów i liczbę ich dalszych ruchów (stopień Warnsdorffa)</span>
+                                    </label>
+                                </div>
+                            )}
+
+                            <div className="field">
+                                <label>Limit kroków L (tryb natychmiastowy i porównanie):</label>
+                                <select value={limit} disabled={busy} onChange={(e) => setLimit(Number(e.target.value))}>
+                                    {LIMITS.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
+                                </select>
+                                <p className="note">Przeszukiwanie kończy się po L krokach bez znalezienia trasy
+                                    (<i>przekroczono limit</i>). W Zadaniu 1 L = 10 000 000.</p>
+                            </div>
+
+                            <div className="btn-row">
+                                <button onClick={() => startSingle(false)} disabled={busy} style={{ flex: 1, background: '#4CAF50' }}>
+                                    {busy && task === 'single' ? 'Przetwarzanie...' : 'Rozpocznij'}
+                                </button>
+                                {mode === 'animate' && (
+                                    <button onClick={status === 'paused' ? handleResume : handlePause} disabled={!canPause} style={{ background: '#1e88e5' }}>
+                                        {status === 'paused' ? 'Wznów' : 'Pauza'}
+                                    </button>
+                                )}
+                                {mode === 'animate' && (
+                                    <button onClick={handleStep} disabled={!canStep} style={{ background: '#5e35b1' }}>
+                                        Następny krok
+                                    </button>
+                                )}
+                                <button onClick={handleStop} disabled={!busy} style={{ background: '#f44336' }}>
+                                    Przerwij
+                                </button>
+                            </div>
+                            {mode === 'animate' && (
+                                <p className="note" style={{ marginTop: -4, marginBottom: 10 }}>
+                                    „Następny krok” wykonuje jeden ruch w przód albo jedno cofnięcie; użyty przed „Rozpocznij” uruchamia algorytm krokowo.
+                                </p>
+                            )}
+
+                            <div className="panel">
+                                <table className="stats">
+                                    <tbody>
+                                        <tr><td><strong>Kroki:</strong></td><td>{fmt(stats.steps)}</td></tr>
+                                        <tr><td><strong>Cofnięcia:</strong></td><td>{fmt(stats.backtracks)}</td></tr>
+                                        <tr><td><strong>Głębokość (bieżąca / maks.):</strong></td><td>{stats.depth} / {stats.maxDepth} z {N}</td></tr>
+                                        <tr><td><strong>Czas:</strong></td><td>{fmtTime(stats.elapsed)}</td></tr>
+                                    </tbody>
+                                </table>
+                                <p className="note" style={{ marginBottom: 0 }}>
+                                    Krok = jedno wywołanie rekurencyjnej funkcji przeszukującej, łącznie z pierwszym wywołaniem dla
+                                    pola startowego (Zadanie 1, punkt 4). Cofnięcie = wycofanie ruchu po porażce jego
+                                    poddrzewa. Przebieg bez cofnięć zajmuje dokładnie n² kroków. W trybie animacji czas
+                                    obejmuje opóźnienia.
+                                </p>
+                            </div>
+
+                            <div style={{ padding: '10px', backgroundColor: statusInfo.bg, color: statusInfo.color, borderRadius: '4px' }}>
+                                <strong>Stan:</strong> {statusInfo.text}
+                            </div>
+                        </div>
+
+                        <div style={{ flex: 1, minWidth: '400px' }}>
+                            <h2>Szachownica</h2>
+                            <div className="board-container">
+                                {renderBoard()}
+                            </div>
+                            {mode === 'animate' && showDegrees && (
+                                <div className="legend" style={{ justifyContent: 'center' }}>
+                                    <span><span className="sw" style={{ background: CAND_COLORS.pending.bg }} />kandydat (liczba dalszych ruchów)</span>
+                                    <span><span className="sw" style={{ background: CAND_COLORS.chosen.bg }} />wybrany</span>
+                                    <span><span className="sw" style={{ background: CAND_COLORS.failed.bg }} />odrzucony po cofnięciu</span>
+                                </div>
+                            )}
+
+                            <h3>Eksport</h3>
+                            <div className="btn-row">
+                                <button className="small" onClick={copyMatrix} disabled={!hasPath}>Kopiuj macierz</button>
+                                <button className="small" onClick={exportCsv} disabled={!hasPath}>Pobierz CSV</button>
+                                <button className="small" onClick={exportJson} disabled={!hasPath}>Pobierz JSON</button>
+                            </div>
+                            <p className="note" style={{ marginTop: -4 }}>
+                                Macierz n × n numerów odwiedzin, plansza[y][x] (start = 1, 0 = pole nieodwiedzone), jak w
+                                Zadaniu 1. Plik JSON zawiera też parametry, statystyki i listę pól trasy.
+                            </p>
+                            {flash && <p className="note" style={{ color: '#2e7d32' }}>{flash}</p>}
+
+                            <h3>Głębokość rekurencji w czasie</h3>
+                            <DepthChart samples={samples} N={N} />
+                            <p className="note">
+                                Każdy spadek to seria cofnięć. Linia przerywana oznacza pełną trasę ({N} pól).
+                                Przy wielu krokach wykres jest próbkowany.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="section">
+                        <h2>Porównanie</h2>
+                        <div className="btn-row">
+                            <button onClick={runCompare} disabled={busy} style={{ background: '#00897b' }}>Porównaj oba warianty</button>
+                        </div>
+                        <p className="note" style={{ marginTop: -4 }}>
+                            Uruchamia oba warianty bez animacji dla bieżącej szachownicy, pola startowego, kolejności ruchów,
+                            rodzaju trasy i sprawdzania parzystości, z wybranym limitem kroków.
+                        </p>
+                        {compare && (compare.backtracking || compare.warnsdorff) && (
+                            <div className="table-wrap" style={{ marginTop: 8 }}>
+                                <table className="data">
+                                    <thead>
+                                        <tr><th>Wariant</th><th>Wynik</th><th className="num">Kroki</th><th className="num">Cofnięcia</th><th className="num">Czas</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        {[['backtracking', 'Bez heurystyki'], ['warnsdorff', `Warnsdorff (remisy: ${TIE_SHORT[tie]})`]].map(([k, label]) => compare[k] && (
+                                            <tr key={k}>
+                                                <td>{label}</td>
+                                                <td>{HISTORY_STATUS[compare[k].status]}</td>
+                                                <td className="num">{fmt(compare[k].steps)}</td>
+                                                <td className="num">{fmt(compare[k].backtracks)}</td>
+                                                <td className="num">{fmtTime(compare[k].elapsed)}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                                {ratio != null && compare.backtracking.steps > 0 && compare.warnsdorff.steps > 0 && (
+                                    <p style={{ marginTop: 8 }}>
+                                        Wariant bez heurystyki potrzebował {compare.backtracking.status === 'limit' ? 'co najmniej ' : ''}
+                                        <strong>{fmt(Math.round(ratio))}×</strong> więcej kroków niż wariant z heurystyką Warnsdorffa.
+                                    </p>
+                                )}
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="section">
+                        <h2>Mapa cieplna pól startowych</h2>
+                        <div className="btn-row" style={{ alignItems: 'center' }}>
+                            <button onClick={runHeatmap} disabled={busy} style={{ background: '#ef6c00' }}>Policz mapę cieplną</button>
+                            <span style={{ fontSize: 14 }}>limit na pole:</span>
+                            <select value={heatLimit} disabled={busy} onChange={(e) => setHeatLimit(Number(e.target.value))} style={{ padding: 5 }}>
+                                {HEAT_LIMITS.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
+                            </select>
+                        </div>
+                        <p className="note" style={{ marginTop: -4 }}>
+                            Liczba kroków z każdego pola startowego przy bieżących ustawieniach. Pokazuje, jak silnie
+                            wynik bez heurystyki zależy od pola startowego i kolejności ruchów. Bez heurystyki na
+                            szachownicy 8 × 8 z 60 z 64 pól przekracza 10 mln kroków (mapa liczy się wtedy ok.
+                            minuty) – najczytelniejsze mapy dają szachownice od 5 × 5 do 7 × 7.
+                        </p>
+                        {renderHeat()}
+                    </div>
+
+                    <div className="section">
+                        <h2>Historia uruchomień</h2>
+                        {history.length === 0 ? (
+                            <p className="note">Tu pojawią się wyniki kolejnych uruchomień.</p>
+                        ) : (
+                            <div>
+                                <div className="table-wrap">
+                                    <table className="data">
+                                        <thead>
+                                            <tr>
+                                                <th>n</th><th>Start</th><th>Wariant</th><th>Ruchy</th><th>Ziarno</th>
+                                                <th>Trasa</th><th>Parzystość</th><th>Tryb</th><th>Wynik</th>
+                                                <th className="num">Kroki</th><th className="num">Cofnięcia</th><th className="num">Czas</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {history.map(h => (
+                                                <tr key={h.id}>
+                                                    <td>{h.n}</td><td>{h.start}</td><td>{h.alg}</td><td>{h.order}</td><td>{h.seed}</td>
+                                                    <td>{h.closed}</td><td>{h.parity}</td><td>{h.mode}</td><td>{HISTORY_STATUS[h.status]}</td>
+                                                    <td className="num">{fmt(h.steps)}</td><td className="num">{fmt(h.backtracks)}</td>
+                                                    <td className="num">{fmtTime(h.elapsed)}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div className="btn-row" style={{ marginTop: 8 }}>
+                                    <button className="small" onClick={() => setHistory([])}>Wyczyść historię</button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="section">
+                        <h3>O aplikacji</h3>
+                        <p>
+                            Problem skoczka polega na znalezieniu ciągu ruchów skoczka, który odwiedza każde pole szachownicy
+                            dokładnie jeden raz (trasa otwarta). W trasie zamkniętej skoczek musi dodatkowo móc wrócić
+                            jednym ruchem na pole startowe.
+                        </p>
+                        <p>
+                            <strong>Przeszukiwanie z powrotami</strong> sprawdza ruchy rekurencyjnie w stałej kolejności i cofa się,
+                            gdy trafi w ślepy zaułek.
+                        </p>
+                        <p>
+                            <strong>Heurystyka Warnsdorffa</strong> porządkuje ruchy tak, że najpierw sprawdzane są pola o najmniejszej
+                            liczbie dalszych ruchów. Powroty zostają, ale dla tras otwartych rzadko są potrzebne.
+                        </p>
+                        <p>
+                            <strong>Zgodność z Zadaniem 1:</strong> przy ustawieniach domyślnych – kolejność ruchów RUCHY,
+                            remisy według kolejności ruchów, sprawdzanie parzystości włączone, limit 10 000 000 kroków –
+                            aplikacja dokładnie realizuje specyfikację Zadania 1: te same współrzędne (plansza[y][x]), ta sama
+                            definicja kroku i te same wyniki (<i>znaleziono</i>, <i>brak trasy</i>, <i>przekroczono limit</i>).
+                            Liczby kroków zgadzają się z wartościami kontrolnymi w poleceniu.
+                        </p>
+                        <p>
+                            <strong>Uwaga:</strong> na szachownicach 8 × 8 i większych wariant bez heurystyki może działać bardzo
+                            długo – zależnie od pola startowego i kolejności ruchów.
+                        </p>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<KnightsTourApp />);
+    </script>
+</body>
+</html>

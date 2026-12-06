@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Minimax i alfa-beta – uogólnione kółko i krzyżyk</title>
+<style>
+  :root {
+    --bg: #f5f5f4; --panel: #ffffff; --text: #1f2328; --muted: #656d76; --line: #d0d7de;
+    --x: #2563eb; --o: #dc2626; --accent: #2563eb; --accent-soft: #e8effd;
+    --win: #fef3c7; --warn-bg: #fff8e1; --warn: #b45309; --bar: #93b4f5; --cell: #ffffff;
+    --cell-hover: #f1f5f9; --last: #eef2ff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #16181c; --panel: #1f2228; --text: #e6e8eb; --muted: #9aa3ad; --line: #353a42;
+      --x: #6ea0ff; --o: #ff7a7a; --accent: #6ea0ff; --accent-soft: #23314d;
+      --win: #4a3b12; --warn-bg: #3a2f14; --warn: #f5b04a; --bar: #4c6fb5; --cell: #262a31;
+      --cell-hover: #2d323a; --last: #28304a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 20px 16px 40px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  h2 { font-size: 1.05rem; margin: 0 0 10px; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .layout { display: grid; grid-template-columns: 320px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+  .stack > * + * { margin-top: 16px; }
+  label.field { display: block; font-size: .85rem; color: var(--muted); margin: 12px 0 4px; }
+  select, input[type=range] { width: 100%; }
+  select { padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; }
+  .radios label { display: flex; gap: 8px; align-items: center; margin: 4px 0; cursor: pointer; }
+  .check { display: flex; gap: 8px; align-items: center; margin-top: 10px; cursor: pointer; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line);
+           background: var(--panel); color: var(--text); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .status { font-weight: 600; min-height: 1.5em; margin-bottom: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .spinner { width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent);
+             border-radius: 50%; animation: spin .8s linear infinite; display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .board-wrap { display: flex; justify-content: center; overflow-x: auto; padding: 4px 0 8px; }
+  .board { display: grid; gap: 4px; }
+  .cell { position: relative; display: flex; align-items: center; justify-content: center;
+          background: var(--cell); border: 1px solid var(--line); border-radius: 6px; font-weight: 700;
+          cursor: pointer; user-select: none; padding: 0; }
+  .cell:hover:not(.taken):not(.locked) { background: var(--cell-hover); }
+  .cell.locked { cursor: default; }
+  .cell.X { color: var(--x); } .cell.O { color: var(--o); }
+  .cell.last { background: var(--last); }
+  .cell.win { background: var(--win); }
+  .cell .val { position: absolute; bottom: 2px; right: 4px; font-size: 11px; font-weight: 600; color: var(--muted); }
+  .cell .val.best { color: var(--accent); }
+  .coords { font-size: 11px; color: var(--muted); text-align: center; }
+  .stats { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; font-size: .92rem; }
+  .stats span:nth-child(even) { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+  .hist { margin-top: 12px; font-size: .8rem; }
+  .hrow { display: grid; grid-template-columns: 26px 1fr 84px; gap: 6px; align-items: center; margin: 2px 0; }
+  .hbar { height: 10px; background: var(--bar); border-radius: 2px; min-width: 2px; }
+  .hrow span:last-child { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  th, td { border: 1px solid var(--line); padding: 5px 8px; text-align: left; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  th { background: var(--accent-soft); }
+  .pv { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .88rem; word-break: break-word; }
+  .note { background: var(--warn-bg); border-left: 3px solid var(--warn); padding: 8px 10px; border-radius: 4px; font-size: .88rem; margin-top: 10px; }
+  details summary { cursor: pointer; font-weight: 600; }
+  details p, details li { font-size: .92rem; }
+  .muted { color: var(--muted); font-size: .88rem; }
+  .mini-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; }
+  .mini { flex: 0 0 auto; border: 1px solid var(--line); border-radius: 6px; padding: 4px; text-align: center; font-size: 11px; }
+  .mini .g { display: grid; gap: 1px; margin-top: 2px; }
+  .mini .g { background: var(--line); border: 1px solid var(--line); }
+  .mini .g div { width: 14px; height: 14px; font-size: 10px; line-height: 14px; font-weight: 700; background: var(--cell); }
+  .mini .g div.X { color: var(--x); } .mini .g div.O { color: var(--o); }
+  .mini .g div.new { outline: 1.5px solid var(--accent); }
+</style>
+</head>
+<body>
+<nav class="lang-bar" aria-label="Language / Język"><a href="./" class="lb-home">⌂ Strona główna</a><span class="lb-sep">·</span><a href="../tic-tac-toe.html" hreflang="en" lang="en" data-lang="en">EN</a><span class="lb-sep">|</span><b aria-current="true">PL</b></nav><style>.lang-bar{position:absolute;top:8px;right:14px;z-index:50;display:flex;gap:6px;align-items:center;font:600 12.5px/1 "Fira Sans","Segoe UI",system-ui,sans-serif;background:rgba(255,255,255,.85);color:#2b2b2b;border:1px solid #dddad3;border-radius:999px;padding:5px 11px}.lang-bar a{color:#c8102e;text-decoration:none}.lang-bar a:hover{text-decoration:underline}.lang-bar b{color:#2b2b2b}.lang-bar .lb-sep{color:#9a978f;font-weight:400}.lang-bar .lb-home{font-weight:500}@media (prefers-color-scheme:dark){.lang-bar{background:rgba(36,37,40,.9);color:#e9e7e2;border-color:#3a3b3f}.lang-bar b{color:#e9e7e2}.lang-bar a{color:#ff5a6e}}@media print{.lang-bar{display:none}}</style><script>document.querySelectorAll(".lang-bar [data-lang]").forEach(function(a){a.addEventListener("click",function(){try{localStorage.setItem("agents-lang",a.dataset.lang)}catch(e){}})});</script>
+<main>
+  <h1>Minimax i alfa-beta – uogólnione kółko i krzyżyk</h1>
+  <p class="sub">Gra <i>m,n,k</i>: plansza <i>m</i>×<i>n</i>, wygrywa ten, kto pierwszy ułoży <i>k</i> znaków w linii.</p>
+
+  <details class="panel" id="explain" open>
+    <summary>Jak działa algorytm</summary>
+    <p><b>Minimax.</b> Algorytm buduje drzewo gry od bieżącej pozycji. W węzłach gracza X (maksymalizującego) wybiera maksimum wartości dzieci, w węzłach O (minimalizującego) – minimum. Stany końcowe mają wartość +<i>W</i> − <i>d</i> (wygrana X), −<i>W</i> + <i>d</i> (wygrana O) lub 0 (remis), gdzie <i>W</i> = 1000, a <i>d</i> to głębokość – dzięki temu szybsza wygrana jest lepsza od późniejszej.</p>
+    <p><b>Ograniczenie głębokości.</b> Na planszy 3×3 całe drzewo (549 946 węzłów) da się przeszukać, na 4×4 i 5×5 – już nie. Na granicy głębokości stan ocenia heurystyka: każdy odcinek długości <i>k</i> zawierający znaki tylko jednego gracza daje 10<sup><i>x</i>−1</sup> punktów (<i>x</i> – liczba znaków w odcinku), z plusem dla X i minusem dla O. Ocena jest ograniczona do ±499, więc nigdy nie przewyższa prawdziwej wygranej.</p>
+    <p><b>Odcinanie alfa-beta.</b> α to wartość zagwarantowana już graczowi X, β – graczowi O. Gdy α ≥ β, pozostałe ruchy w węźle nie mogą zmienić decyzji i są pomijane. Wynik w korzeniu jest identyczny jak w minimaksie, ale węzłów jest zwykle wielokrotnie mniej. Skuteczność zależy od kolejności ruchów: opcja „porządkuj ruchy” sprawdza najpierw pola leżące na największej liczbie linii długości <i>k</i>.</p>
+    <p><b>Statystyki.</b> „Odwiedzone węzły” to liczba wywołań funkcji przeszukującej łącznie z korzeniem (bieżąca pozycja = głębokość 0). „Wariant główny” to ciąg ruchów, który algorytm uznał za optymalny dla obu stron.</p>
+  </details>
+
+  <div class="layout" style="margin-top:16px">
+    <div class="stack">
+      <section class="panel">
+        <h2>Ustawienia</h2>
+        <label class="field" for="variant">Wariant gry (m, n, k)</label>
+        <select id="variant">
+          <option value="3,3,3" selected>3×3, trzy w linii (klasyczne)</option>
+          <option value="3,4,3">3×4, trzy w linii</option>
+          <option value="4,4,3">4×4, trzy w linii</option>
+          <option value="4,4,4">4×4, cztery w linii</option>
+          <option value="5,5,4">5×5, cztery w linii</option>
+        </select>
+
+        <label class="field">Algorytm</label>
+        <div class="radios">
+          <label><input type="radio" name="alg" value="minimax"> Minimax</label>
+          <label><input type="radio" name="alg" value="alphabeta" checked> Minimax z odcinaniem α-β</label>
+        </div>
+        <label class="check"><input type="checkbox" id="ordering"> Porządkuj ruchy (tylko α-β)</label>
+
+        <label class="field" for="depth">Maksymalna głębokość: <b id="depthLabel"></b></label>
+        <input type="range" id="depth" min="1" max="9" value="9">
+
+        <label class="field" for="starter">Kto zaczyna (gra krzyżykiem X)</label>
+        <select id="starter">
+          <option value="human">Ty (X), komputer gra O</option>
+          <option value="ai">Komputer (X), ty grasz O</option>
+        </select>
+
+        <div class="buttons">
+          <button class="primary" id="newGame">Nowa gra</button>
+          <button id="stop" disabled>Przerwij obliczenia</button>
+        </div>
+        <div class="buttons">
+          <button id="analyse">Oceń wszystkie ruchy</button>
+          <button id="compare">Porównaj algorytmy</button>
+        </div>
+        <div id="warn" class="note" hidden></div>
+      </section>
+
+      <section class="panel">
+        <h2>Ostatnie obliczenie</h2>
+        <div id="statsBox" class="muted">Statystyki pojawią się po ruchu komputera.</div>
+      </section>
+    </div>
+
+    <div class="stack">
+      <section class="panel">
+        <div class="status" id="status"></div>
+        <div class="board-wrap"><div class="board" id="board"></div></div>
+        <p class="muted" id="boardNote" style="text-align:center;margin:4px 0 0"></p>
+      </section>
+
+      <section class="panel">
+        <h2>Wariant główny</h2>
+        <div id="pvBox" class="muted">Pojawi się po ruchu komputera: ciąg ruchów, który algorytm uznał za najlepszy dla obu stron.</div>
+      </section>
+
+      <section class="panel">
+        <h2>Porównanie algorytmów</h2>
+        <div id="cmpBox" class="muted">Kliknij „Porównaj algorytmy”, aby policzyć ten sam ruch trzema metodami (dla bieżącej pozycji i głębokości).</div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<!-- Silnik przeszukiwania: uruchamiany w Web Workerze, żeby nie blokować interfejsu -->
+<script id="engine" type="text/plain">
+const W = 1000;
+
+function createGame(m, n, k) {
+  const N = m * n, lines = [], linesAt = Array.from({ length: N }, () => []);
+  for (let r = 0; r < m; r++) for (let c = 0; c < n; c++) {
+    for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+      const re = r + dr * (k - 1), ce = c + dc * (k - 1);
+      if (re < 0 || re >= m || ce < 0 || ce >= n) continue;
+      const L = [];
+      for (let i = 0; i < k; i++) L.push((r + dr * i) * n + (c + dc * i));
+      for (const i of L) linesAt[i].push(lines.length);
+      lines.push(L);
+    }
+  }
+  // waga pola = liczba odcinków długości k, które przez nie przechodzą
+  return { m, n, k, N, lines, linesAt, weight: linesAt.map(a => a.length) };
+}
+
+// Ocena heurystyczna z punktu widzenia X (plansza: 1 = X, -1 = O, 0 = puste)
+function heuristic(G, b) {
+  let s = 0;
+  for (const L of G.lines) {
+    let x = 0, o = 0;
+    for (const i of L) { if (b[i] === 1) x++; else if (b[i] === -1) o++; }
+    if (o === 0 && x > 0) s += 10 ** (x - 1);
+    else if (x === 0 && o > 0) s -= 10 ** (o - 1);
+  }
+  const g = W / 2 - 1;
+  return Math.max(-g, Math.min(g, s));
+}
+
+// Czy ruch na pole i utworzył linię długości k? Zwraca tę linię albo null.
+function lineThrough(G, b, i) {
+  const p = b[i];
+  for (const li of G.linesAt[i]) {
+    const L = G.lines[li];
+    let ok = true;
+    for (const j of L) if (b[j] !== p) { ok = false; break; }
+    if (ok) return L;
+  }
+  return null;
+}
+
+/* Przeszukiwanie z bieżącej pozycji.
+   opts: { algorithm: 'minimax' | 'alphabeta', maxDepth, ordering, fullWindowRoot, onProgress }
+   Węzeł = jedno wywołanie funkcji przeszukującej; korzeń (głębokość 0) też jest liczony. */
+function search(G, boardIn, player, opts) {
+  const b = Int8Array.from(boardIn);
+  const ab = opts.algorithm !== 'minimax';
+  const st = { nodes: 1, perDepth: [1], cutoffs: 0 };
+  let filled = 0;
+  for (const v of b) if (v !== 0) filled++;
+  const pv = [];
+  let order = [...Array(G.N).keys()];
+  if (opts.ordering) order.sort((a, c) => G.weight[c] - G.weight[a]);   // sortowanie stabilne
+
+  const moves = () => order.filter(i => b[i] === 0);
+
+  function rec(depth, alpha, beta, maximizing, last) {
+    st.nodes++;
+    st.perDepth[depth] = (st.perDepth[depth] || 0) + 1;
+    if (opts.onProgress && (st.nodes & 0x3FFFF) === 0) opts.onProgress(st.nodes);
+    pv[depth] = [];
+    if (lineThrough(G, b, last)) return b[last] === 1 ? W - depth : -W + depth;
+    if (filled === G.N) return 0;
+    if (depth >= opts.maxDepth) return heuristic(G, b);
+
+    const p = maximizing ? 1 : -1;
+    let best = maximizing ? -Infinity : Infinity;
+    for (const mv of moves()) {
+      b[mv] = p; filled++;
+      const v = rec(depth + 1, alpha, beta, !maximizing, mv);
+      b[mv] = 0; filled--;
+      if (maximizing ? v > best : v < best) { best = v; pv[depth] = [mv, ...(pv[depth + 1] || [])]; }
+      if (ab) {
+        if (maximizing) alpha = Math.max(alpha, best); else beta = Math.min(beta, best);
+        if (alpha >= beta) { st.cutoffs++; break; }
+      }
+    }
+    return best;
+  }
+
+  const maximizing = player === 1;
+  let best = maximizing ? -Infinity : Infinity, bestMove = null, bestPV = [];
+  let alpha = -Infinity, beta = Infinity;
+  const rootValues = {};
+  for (const mv of moves()) {
+    b[mv] = player; filled++;
+    const v = opts.fullWindowRoot
+      ? rec(1, -Infinity, Infinity, !maximizing, mv)
+      : rec(1, alpha, beta, !maximizing, mv);
+    b[mv] = 0; filled--;
+    rootValues[mv] = v;
+    if (maximizing ? v > best : v < best) { best = v; bestMove = mv; bestPV = [mv, ...(pv[1] || [])]; }
+    if (ab && !opts.fullWindowRoot) {
+      if (maximizing) alpha = Math.max(alpha, best); else beta = Math.min(beta, best);
+    }
+  }
+  return { move: bestMove, value: best, pv: bestPV, nodes: st.nodes, perDepth: st.perDepth,
+           cutoffs: st.cutoffs, rootValues };
+}
+
+if (typeof self !== 'undefined' && typeof self.postMessage === 'function' && typeof window === 'undefined') {
+  self.onmessage = (e) => {
+    const { id, m, n, k, board, player, runs } = e.data;
+    const G = createGame(m, n, k);
+    const results = [];
+    for (const opts of runs) {
+      const t0 = performance.now();
+      const r = search(G, board, player, { ...opts, onProgress: (nodes) => self.postMessage({ id, progress: nodes }) });
+      r.ms = performance.now() - t0;
+      r.opts = opts;
+      results.push(r);
+    }
+    self.postMessage({ id, results });
+  };
+}
+if (typeof module !== 'undefined') module.exports = { createGame, search, heuristic, lineThrough, W };
+</script>
+
+<script>
+(() => {
+  const engineSrc = document.getElementById('engine').textContent;
+  // te same funkcje silnika w wątku głównym (detekcja wygranej przy ruchu człowieka)
+  const { createGame, lineThrough, W } = new Function(engineSrc + '\nreturn { createGame, lineThrough, W };')();
+  const workerURL = URL.createObjectURL(new Blob([engineSrc], { type: 'text/javascript' }));
+
+  const $ = (id) => document.getElementById(id);
+  const S = { game: null, board: null, toMove: 1, human: 1, over: false, winLine: null, last: null,
+              busy: false, worker: null, jobId: 0, overlay: null };
+
+  const sym = (v) => v === 1 ? 'X' : v === -1 ? 'O' : '';
+  const coord = (i) => String.fromCharCode(65 + (i % S.game.n)) + (Math.floor(i / S.game.n) + 1);
+  const fmt = (x) => x.toLocaleString('pl-PL');
+  const settings = () => ({
+    algorithm: document.querySelector('input[name=alg]:checked').value,
+    ordering: $('ordering').checked,
+    maxDepth: +$('depth').value,
+  });
+
+  function describeValue(v) {
+    if (v >= W - 100) return `${v} (wygrywa X w ${W - v} ${plies(W - v)})`;
+    if (v <= -W + 100) return `${v} (wygrywa O w ${W + v} ${plies(W + v)})`;
+    return `${v}`;
+  }
+  function plies(d) { return d === 1 ? 'ruchu' : 'ruchach'; }
+
+  function estimateMinimax(empty, depth) {
+    let s = 1, p = 1;
+    for (let i = 0; i < Math.min(depth, empty); i++) { p *= (empty - i); s += p; }
+    return s;
+  }
+
+  // ---------- Gra ----------
+  const DEFAULT_DEPTH = { '3,3,3': 9, '3,4,3': 12, '4,4,3': 6, '4,4,4': 5, '5,5,4': 4 };
+
+  function newGame(resetDepth) {
+    stopWorker();
+    const [m, n, k] = $('variant').value.split(',').map(Number);
+    S.game = createGame(m, n, k);
+    S.board = new Array(m * n).fill(0);
+    S.toMove = 1; S.over = false; S.winLine = null; S.last = null; S.overlay = null;
+    S.human = $('starter').value === 'human' ? 1 : -1;
+    const d = $('depth');
+    d.max = m * n;
+    if (resetDepth === true || +d.value > m * n) d.value = DEFAULT_DEPTH[$('variant').value];
+    updateDepthLabel();
+    $('statsBox').innerHTML = '<span class="muted">Statystyki pojawią się po ruchu komputera.</span>';
+    $('pvBox').innerHTML = '<span class="muted">Pojawi się po ruchu komputera.</span>';
+    $('cmpBox').innerHTML = '<span class="muted">Kliknij „Porównaj algorytmy”, aby policzyć ten sam ruch trzema metodami.</span>';
+    render();
+    if (S.toMove !== S.human) aiMove();
+  }
+
+  function play(i) {
+    S.board[i] = S.toMove; S.last = i; S.overlay = null;
+    const L = lineThrough(S.game, S.board, i);
+    if (L) { S.over = true; S.winLine = L; }
+    else if (S.board.every(v => v !== 0)) S.over = true;
+    S.toMove = -S.toMove;
+    render();
+  }
+
+  function onCell(i) {
+    if (S.over || S.busy || S.board[i] !== 0 || S.toMove !== S.human) return;
+    play(i);
+    if (!S.over) aiMove();
+  }
+
+  // ---------- Worker ----------
+  function stopWorker() {
+    if (S.worker) { S.worker.terminate(); S.worker = null; }
+    S.busy = false; setBusy(false);
+  }
+
+  function runJob(runs, onDone, label) {
+    stopWorker();
+    const id = ++S.jobId;
+    S.worker = new Worker(workerURL);
+    S.busy = true; setBusy(true, label);
+    S.worker.onmessage = (e) => {
+      if (e.data.id !== id) return;
+      if (e.data.progress) { setBusy(true, `${label} – ${fmt(e.data.progress)} węzłów…`); return; }
+      S.worker.terminate(); S.worker = null; S.busy = false; setBusy(false);
+      onDone(e.data.results);
+    };
+    const { m, n, k } = S.game;
+    S.worker.postMessage({ id, m, n, k, board: S.board, player: S.toMove, runs });
+  }
+
+  function setBusy(on, label) {
+    $('stop').disabled = !on;
+    for (const id of ['analyse', 'compare', 'newGame']) $(id).disabled = on && id !== 'newGame';
+    renderStatus(on ? label : null);
+    render(false);
+  }
+
+  function guard(algorithm, depth, extraFactor = 1) {
+    if (algorithm !== 'minimax') return true;
+    const empty = S.board.filter(v => v === 0).length;
+    const est = estimateMinimax(empty, depth) * extraFactor;
+    if (est > 3e7) {
+      return confirm(`Minimax bez odcięć może odwiedzić nawet ok. ${est.toExponential(1)} węzłów – to może potrwać bardzo długo. Kontynuować? (Obliczenia można przerwać przyciskiem „Przerwij obliczenia”).`);
+    }
+    return true;
+  }
+
+  function aiMove() {
+    const s = settings();
+    const opts = { algorithm: s.algorithm, maxDepth: s.maxDepth, ordering: s.algorithm !== 'minimax' && s.ordering };
+    if (!guard(opts.algorithm, opts.maxDepth)) { renderStatus(null, 'Obliczenia anulowane – zmień ustawienia i kliknij „Nowa gra”.'); return; }
+    runJob([opts], ([r]) => {
+      showStats(r);
+      showPV(r);
+      if (r.move !== null) play(r.move);
+    }, 'Komputer myśli');
+  }
+
+  // ---------- Prezentacja ----------
+  function render(full = true) {
+    if (!S.game) return;
+    const { m, n } = S.game;
+    const size = Math.max(40, Math.min(76, Math.floor(400 / Math.max(m, n))));
+    const B = $('board');
+    B.style.gridTemplateColumns = `18px repeat(${n}, ${size}px)`;
+    B.innerHTML = '';
+    B.appendChild(Object.assign(document.createElement('div'), { className: 'coords' }));
+    for (let c = 0; c < n; c++) B.appendChild(Object.assign(document.createElement('div'), { className: 'coords', textContent: String.fromCharCode(65 + c) }));
+    const humanTurn = !S.over && !S.busy && S.toMove === S.human;
+    let bestOverlay = null;
+    if (S.overlay) {
+      const vals = Object.values(S.overlay);
+      bestOverlay = S.toMove === 1 ? Math.max(...vals) : Math.min(...vals);
+    }
+    for (let r = 0; r < m; r++) {
+      B.appendChild(Object.assign(document.createElement('div'), { className: 'coords', textContent: r + 1, style: 'align-self:center' }));
+      for (let c = 0; c < n; c++) {
+        const i = r * n + c;
+        const el = document.createElement('button');
+        const v = S.board[i];
+        el.className = 'cell ' + sym(v) + (v ? ' taken' : '') + (humanTurn ? '' : ' locked') +
+          (S.last === i ? ' last' : '') + (S.winLine && S.winLine.includes(i) ? ' win' : '');
+        el.style.width = el.style.height = size + 'px';
+        el.style.fontSize = Math.round(size * 0.48) + 'px';
+        el.textContent = sym(v);
+        el.setAttribute('aria-label', `${coord(i)} ${sym(v) || 'puste'}`);
+        if (S.overlay && S.overlay[i] !== undefined) {
+          const t = document.createElement('span');
+          t.className = 'val' + (S.overlay[i] === bestOverlay ? ' best' : '');
+          t.textContent = S.overlay[i];
+          el.appendChild(t);
+        }
+        el.onclick = () => onCell(i);
+        B.appendChild(el);
+      }
+    }
+    if (full !== false) renderStatus(S.busy ? 'Komputer myśli' : null);
+    $('boardNote').textContent = S.overlay
+      ? 'Liczby w polach: ocena ruchu z punktu widzenia X (dodatnia = dobrze dla X), wyróżniona najlepsza dla gracza na ruchu. ' + S.overlayInfo
+      : '';
+  }
+
+  function renderStatus(busyLabel, msg) {
+    const el = $('status');
+    if (!S.game) return;
+    if (busyLabel) { el.innerHTML = `<span class="spinner"></span> ${busyLabel}`; return; }
+    if (msg) { el.textContent = msg; return; }
+    if (S.over) {
+      el.textContent = S.winLine ? `Koniec gry: wygrywa ${sym(S.board[S.winLine[0]])}${S.board[S.winLine[0]] === S.human ? ' (ty)' : ' (komputer)'}.` : 'Koniec gry: remis.';
+    } else {
+      el.textContent = S.toMove === S.human ? `Twój ruch (${sym(S.human)})` : `Ruch komputera (${sym(-S.human)})`;
+    }
+  }
+
+  function showStats(r) {
+    const algName = r.opts.algorithm === 'minimax' ? 'Minimax' : 'α-β' + (r.opts.ordering ? ' + porządkowanie' : '');
+    const maxD = r.perDepth.length - 1;
+    const maxCount = Math.max(...r.perDepth.map(x => x || 0));
+    const hist = r.perDepth.map((cnt, d) => {
+      cnt = cnt || 0;
+      const w = cnt ? Math.max(1, Math.log10(cnt + 1) / Math.log10(maxCount + 1) * 100) : 0;
+      return `<div class="hrow"><span>${d}</span><div class="hbar" style="width:${w}%"></div><span>${fmt(cnt)}</span></div>`;
+    }).join('');
+    $('statsBox').innerHTML = `
+      <div class="stats">
+        <span>Algorytm</span><span>${algName}</span>
+        <span>Maks. głębokość</span><span>${r.opts.maxDepth}</span>
+        <span>Wybrany ruch</span><span>${r.move === null ? '–' : coord(r.move)}</span>
+        <span>Ocena (dla X)</span><span>${describeValue(r.value)}</span>
+        <span>Odwiedzone węzły</span><span>${fmt(r.nodes)}</span>
+        ${r.opts.algorithm === 'minimax' ? '' : `<span>Odcięcia</span><span>${fmt(r.cutoffs)}</span>`}
+        <span>Osiągnięta głębokość</span><span>${maxD}</span>
+        <span>Czas</span><span>${r.ms.toFixed(1)} ms</span>
+      </div>
+      <div class="hist"><div class="muted" style="margin-bottom:4px">Węzły na każdej głębokości (skala logarytmiczna):</div>${hist}</div>`;
+  }
+
+  function showPV(r) {
+    if (!r.pv.length) { $('pvBox').textContent = '–'; return; }
+    const { m, n } = S.game;
+    const b = S.board.slice();
+    let p = S.toMove;
+    const minis = r.pv.map((mv, idx) => {
+      b[mv] = p;
+      const cells = b.map((v, i) => `<div class="${sym(v)}${i === mv ? ' new' : ''}">${sym(v)}</div>`).join('');
+      const html = `<div class="mini">${idx + 1}. ${sym(p)} ${coord(mv)}<div class="g" style="grid-template-columns:repeat(${n},14px)">${cells}</div></div>`;
+      p = -p;
+      return html;
+    }).join('');
+    const ends = r.pv.length < r.opts.maxDepth ? 'koniec gry' : 'granica głębokości – dalej ocenia heurystyka';
+    $('pvBox').innerHTML = `<p class="pv" style="margin:0 0 8px">${r.pv.map(coord).join(' → ')} <span class="muted">(${ends}; ocena ${describeValue(r.value)})</span></p><div class="mini-row">${minis}</div>`;
+  }
+
+  function analyse() {
+    if (S.over) return;
+    const s = settings();
+    const opts = { algorithm: s.algorithm, maxDepth: s.maxDepth, ordering: s.algorithm !== 'minimax' && s.ordering, fullWindowRoot: true };
+    if (!guard(opts.algorithm, opts.maxDepth)) return;
+    runJob([opts], ([r]) => {
+      S.overlay = r.rootValues;
+      S.overlayInfo = `Każdy ruch liczony osobno z pełnym oknem (α = −∞, β = +∞), żeby wartości były dokładne: ${fmt(r.nodes)} węzłów, ${r.ms.toFixed(1)} ms. Przy zwykłym wyborze ruchu α-β zna dokładnie tylko wartość najlepszego ruchu – dla pozostałych ma jedynie ograniczenie.`;
+      render();
+    }, 'Oceniam wszystkie ruchy');
+  }
+
+  function compare() {
+    if (S.over) return;
+    const d = +$('depth').value;
+    const runs = [
+      { algorithm: 'minimax', maxDepth: d, ordering: false },
+      { algorithm: 'alphabeta', maxDepth: d, ordering: false },
+      { algorithm: 'alphabeta', maxDepth: d, ordering: true },
+    ];
+    if (!guard('minimax', d)) return;
+    runJob(runs, (rs) => {
+      const names = ['Minimax', 'α-β', 'α-β + porządkowanie'];
+      const base = rs[0].nodes;
+      const rows = rs.map((r, i) => `<tr><td>${names[i]}</td><td class="num">${fmt(r.nodes)}</td><td class="num">${i ? (100 * (1 - r.nodes / base)).toFixed(1) + '%' : '–'}</td><td class="num">${r.ms.toFixed(1)} ms</td><td>${coord(r.move)}</td><td class="num">${r.value}</td></tr>`).join('');
+      const same = rs.every(r => r.value === rs[0].value);
+      $('cmpBox').innerHTML = `<p class="muted" style="margin:0 0 8px">Pozycja bieżąca, na ruchu ${sym(S.toMove)}, głębokość ${d}.</p>
+        <table><thead><tr><th>Algorytm</th><th>Węzły</th><th>Oszczędność</th><th>Czas</th><th>Ruch</th><th>Ocena</th></tr></thead><tbody>${rows}</tbody></table>
+        <p class="muted" style="margin:8px 0 0">${same ? 'Wszystkie trzy metody dają tę samą ocenę pozycji – odcinanie nie zmienia wyniku, tylko koszt.' : 'Uwaga: oceny się różnią – to oznaczałoby błąd w implementacji.'} Wybrany ruch może się różnić przy porządkowaniu, jeśli kilka ruchów ma tę samą ocenę.</p>`;
+    }, 'Porównuję algorytmy');
+  }
+
+  function updateDepthLabel() {
+    const d = +$('depth').value, N = S.game ? S.game.N : 9;
+    $('depthLabel').textContent = d >= N ? `${d} (pełne drzewo)` : d;
+    const s = settings();
+    const warn = $('warn');
+    const msgs = [];
+    if (S.game && N > 9 && d >= 7 && s.algorithm !== 'minimax') msgs.push('Na dużej planszy głębokość powyżej 6 może liczyć się bardzo długo.');
+    if (S.game && N > 9 && s.algorithm === 'minimax' && d >= 5) msgs.push('Minimax bez odcięć na tej planszy i tej głębokości może liczyć się minutami lub dłużej.');
+    if (s.algorithm === 'minimax' && s.ordering) msgs.push('Porządkowanie ruchów nie zmienia liczby węzłów w minimaksie – działa tylko z α-β.');
+    warn.hidden = !msgs.length;
+    warn.textContent = msgs.join(' ');
+  }
+
+  // ---------- Zdarzenia ----------
+  $('newGame').onclick = () => newGame(false);
+  $('variant').onchange = () => newGame(true);
+  $('starter').onchange = () => newGame(false);
+  $('stop').onclick = () => {
+    stopWorker();
+    renderStatus(null, 'Obliczenia przerwane. Zmień ustawienia (np. głębokość) i wznów ruch komputera albo zacznij nową grę.');
+    retryButton();
+  };
+  $('depth').oninput = updateDepthLabel;
+  document.querySelectorAll('input[name=alg]').forEach(el => el.onchange = updateDepthLabel);
+  $('ordering').onchange = updateDepthLabel;
+  $('analyse').onclick = analyse;
+  $('compare').onclick = compare;
+
+  function retryButton() {
+    if (S.over || S.toMove === S.human) return;
+    const el = $('status');
+    const btn = Object.assign(document.createElement('button'), { textContent: 'Ruch komputera' });
+    btn.onclick = () => aiMove();
+    el.appendChild(btn);
+  }
+
+  newGame(true);
+})();
+</script>
+</body>
+</html>

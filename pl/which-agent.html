@@ -1,0 +1,823 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jaki to agent?</title>
+<meta name="description" content="Rozpoznawanie i projektowanie architektur agentów: prosty odruchowy, z modelem, oparty na celach, oparty na użyteczności, uczący się (Agenci AI w praktyce, SWPS).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fira+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Fira+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f6f5f2; --panel: #ffffff; --ink: #2b2b2b; --muted: #6f6f6f; --line: #dddad3;
+  --accent: #c8102e; --accent-soft: #fbe9ec; --blue: #5b8db8; --blue-soft: #e3eef6;
+  --ok: #3f7a2a; --ok-soft: #e8f2e1; --warn: #a86a00; --warn-soft: #fbf0d9; --chip: #f1efe9;
+  --agent: #5b8db8; --agent-soft: #dfeaf3; --env: #7c9a4a; --env-soft: #e9f0de;
+  --c-reflex: #6f6f6f; --c-state: #2a67a0; --c-goal: #a86a00; --c-utility: #8c2a8c; --c-learn: #2f7a3a;
+  --shadow: 0 1px 2px rgba(0,0,0,.06), 0 2px 8px rgba(0,0,0,.04);
+  --maxw: 1280px; --code-bg: var(--chip);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1b1c1e; --panel: #242528; --ink: #e9e7e2; --muted: #a3a19b; --line: #3a3b3f;
+    --accent: #ff5a6e; --accent-soft: #3a2328; --blue: #8ab6dc; --blue-soft: #23303b;
+    --ok: #8fcf6f; --ok-soft: #24311e; --warn: #f0b24a; --warn-soft: #3a2f1a; --chip: #2e2f32;
+    --agent: #8ab6dc; --agent-soft: #23303b; --env: #a5c46f; --env-soft: #2a3322;
+    --c-reflex: #b5b3ad; --c-state: #8ec5f2; --c-goal: #f0b24a; --c-utility: #e08ee0; --c-learn: #98d07a; --shadow: none;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1b1c1e; --panel: #242528; --ink: #e9e7e2; --muted: #a3a19b; --line: #3a3b3f;
+  --accent: #ff5a6e; --accent-soft: #3a2328; --blue: #8ab6dc; --blue-soft: #23303b;
+  --ok: #8fcf6f; --ok-soft: #24311e; --warn: #f0b24a; --warn-soft: #3a2f1a; --chip: #2e2f32;
+  --agent: #8ab6dc; --agent-soft: #23303b; --env: #a5c46f; --env-soft: #2a3322;
+  --c-reflex: #b5b3ad; --c-state: #8ec5f2; --c-goal: #f0b24a; --c-utility: #e08ee0; --c-learn: #98d07a; --shadow: none;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: "Fira Sans", "Segoe UI", system-ui, sans-serif; font-size: 15px; line-height: 1.5; }
+code { font-family: "Fira Mono", ui-monospace, monospace; font-size: .92em; }
+header.top { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; padding: 18px 24px 10px; max-width: var(--maxw); margin: 0 auto; }
+header.top h1 { font-size: 24px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+header.top h1 span { color: var(--accent); }
+header.top p { margin: 0; color: var(--muted); font-size: 14px; }
+.modes { max-width: var(--maxw); margin: 0 auto; padding: 4px 24px 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+.modes button { border-radius: 20px; padding: 6px 16px; }
+.modes button[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.modes .desc { color: var(--muted); font-size: 13.5px; align-self: center; margin-left: 6px; }
+main { max-width: var(--maxw); margin: 0 auto; padding: 0 24px 40px; display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); padding: 0 16px 32px; } header.top, .modes { padding-left: 16px; padding-right: 16px; } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
+.panel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; font-weight: 600; color: var(--muted); margin: 0 0 8px; display: flex; align-items: center; }
+.pad { padding: 14px 16px; }
+.stack { display: flex; flex-direction: column; gap: 18px; }
+button { font: inherit; font-size: 14px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 7px 12px; cursor: pointer; min-height: 36px; }
+button:hover { border-color: var(--muted); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 500; }
+button.primary:hover { filter: brightness(1.08); }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+#list { list-style: none; margin: 0; padding: 0; }
+#list li button { width: 100%; text-align: left; border: 0; border-radius: 6px; padding: 6px 8px; display: flex; gap: 8px; align-items: center; min-height: 34px; background: transparent; }
+#list li button:hover { background: var(--chip); }
+#list li button[aria-current="true"] { background: var(--accent-soft); font-weight: 500; }
+.dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--muted); flex: none; }
+.dot.done { background: var(--ok); border-color: var(--ok); }
+.dot.part { background: var(--warn); border-color: var(--warn); }
+#listPanel summary { cursor: pointer; list-style: none; }
+#listPanel summary::-webkit-details-marker { display: none; }
+#listPanel summary h2 { display: inline-flex; }
+@media (min-width: 901px) { #listPanel summary { pointer-events: none; } }
+@media (max-width: 900px) { #listPanel summary::after { content: "▾ ukryj"; float: right; font-size: 12.5px; color: var(--accent); } #listPanel details:not([open]) summary::after { content: "▸ pokaż listę"; } }
+.small { font-size: 12.5px; color: var(--muted); }
+#score { font-size: 13.5px; }
+
+.card h1 { font-size: 21px; margin: 0 0 4px; font-weight: 600; }
+.meta { font-size: 12.5px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
+.tag { background: var(--chip); border-radius: 4px; padding: 0 6px; }
+.desc { font-size: 16.5px; line-height: 1.6; margin: 10px 0 0; max-width: 75ch; }
+.step { border-top: 1px solid var(--line); }
+.step h3 { font-size: 15px; margin: 0 0 8px; display: flex; gap: 10px; align-items: center; }
+.step h3 .n { color: var(--accent); font-weight: 600; }
+
+/* architecture choice */
+.arch { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 760px) { .arch { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.arch label { position: relative; }
+.arch input { position: absolute; opacity: 0; pointer-events: none; }
+.arch .opt { display: block; border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; cursor: pointer; height: 100%; }
+.arch .opt b { display: block; font-weight: 600; font-size: 14.5px; }
+.arch .opt span { font-size: 12.5px; color: var(--muted); }
+.arch label:hover .opt { border-color: var(--muted); }
+.arch input:checked + .opt { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--chip); }
+.arch input:focus-visible + .opt { outline: 2px solid var(--blue); outline-offset: 2px; }
+.arch .opt.correct { border-color: var(--ok); box-shadow: inset 0 0 0 2px var(--ok); }
+.arch .opt.wrong { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+.learnq { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; font-size: 14.5px; }
+.pills { display: inline-flex; gap: 6px; }
+.pills label { position: relative; }
+.pills input { position: absolute; opacity: 0; pointer-events: none; }
+.pills span { display: inline-block; border: 1px solid var(--line); border-radius: 18px; padding: 4px 14px; cursor: pointer; }
+.pills input:checked + span { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.pills input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
+.pills span.correct { box-shadow: 0 0 0 2px var(--ok); }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+.result { font-size: 15px; }
+.result b { font-size: 18px; }
+.feedback { margin-top: 12px; border-radius: 8px; padding: 10px 12px; font-size: 14.5px; }
+.feedback.ok { background: var(--ok-soft); border: 1px solid var(--ok); }
+.feedback.bad { background: var(--accent-soft); border: 1px solid var(--accent); }
+.feedback.mid { background: var(--warn-soft); border: 1px solid var(--warn); }
+.feedback p { margin: 0 0 6px; } .feedback p:last-child { margin: 0; }
+mark { background: none; color: inherit; border-bottom: 2.5px solid; padding: 0 1px; }
+mark.reflex { border-color: var(--c-reflex); } mark.state { border-color: var(--c-state); } mark.goal { border-color: var(--c-goal); } mark.utility { border-color: var(--c-utility); } mark.learn { border-color: var(--c-learn); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+.legend i { display: inline-block; width: 16px; height: 0; border-bottom: 2.5px solid; vertical-align: 3px; margin-right: 4px; }
+
+/* build mode */
+.build { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; }
+@media (max-width: 760px) { .build { grid-template-columns: minmax(0, 1fr); } }
+.reqs { margin: 10px 0 0; padding-left: 0; list-style: none; }
+.reqs li { margin: 6px 0; padding: 6px 10px; border-radius: 6px; background: var(--chip); font-size: 14.5px; display: flex; gap: 8px; }
+.reqs li .st { flex: none; width: 18px; font-weight: 700; }
+.reqs li.ok { background: var(--ok-soft); } .reqs li.ok .st { color: var(--ok); }
+.reqs li.bad { background: var(--accent-soft); } .reqs li.bad .st { color: var(--accent); }
+.reqs li .why { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+.comp h4 { margin: 10px 0 4px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 600; }
+.comp h4:first-child { margin-top: 0; }
+.tog { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: pointer; font-size: 14px; border: 1px solid transparent; }
+.tog:hover { background: var(--chip); }
+.tog input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+.tog .sw { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.tog.extra { border-color: var(--warn); background: var(--warn-soft); }
+.tog.missing { border-color: var(--accent); background: var(--accent-soft); }
+.diagram { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 6px; }
+.diagram svg { width: 100%; height: auto; display: block; }
+.verdict { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin: 10px 0 0; font-size: 15px; }
+.verdict b { font-size: 17px; }
+.warns { margin: 8px 0 0; padding: 0; list-style: none; }
+.warns li { font-size: 13.5px; color: var(--warn); margin: 3px 0; }
+.warns li::before { content: "⚠ "; }
+.extras { margin: 8px 0 0; padding: 0; list-style: none; }
+.extras li { font-size: 13.5px; margin: 3px 0; }
+footer { max-width: var(--maxw); margin: 0 auto; padding: 0 24px 30px; color: var(--muted); font-size: 12.5px; }
+/* ---------- help kit: quick start, info tips, help drawer ---------- */
+.helpbtn { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; border-radius: 18px; padding: 5px 12px 5px 6px; font-size: 14px; }
+.helpbtn .q { width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: var(--panel); display: inline-grid; place-items: center; font-weight: 600; font-size: 13px; }
+.info { width: 18px; height: 18px; min-height: 0; padding: 0; border-radius: 50%; border: 1px solid var(--muted); background: transparent; color: var(--muted); font: italic 600 11px/1 Georgia, "Times New Roman", serif; display: inline-grid; place-items: center; cursor: pointer; vertical-align: 1px; margin-left: 6px; flex: none; text-transform: none; letter-spacing: 0; }
+.info:hover, .info:focus-visible { border-color: var(--accent); color: var(--accent); }
+.tip { position: fixed; inset: auto; margin: 0; width: min(340px, calc(100vw - 16px)); padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); box-shadow: 0 6px 24px rgba(0,0,0,.18); font-size: 13.5px; line-height: 1.45; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.tip p { margin: 0 0 6px; } .tip p:last-child { margin-bottom: 0; }
+.tip b { font-weight: 600; }
+.tip code { font-size: 12.5px; }
+.quick { max-width: var(--maxw); margin: 0 auto 4px; padding: 0 24px; }
+.quick .in { display: flex; gap: 10px 22px; align-items: center; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 10px 12px 10px 14px; font-size: 14px; }
+.quick .lead { font-weight: 600; }
+.quick ol { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0; padding: 0; list-style: none; counter-reset: q; flex: 1; }
+.quick li { counter-increment: q; display: flex; gap: 7px; align-items: baseline; }
+.quick li::before { content: counter(q); flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; display: inline-grid; place-items: center; }
+.quick .x { margin-left: auto; border: 0; background: none; font-size: 20px; line-height: 1; color: var(--muted); min-height: 28px; padding: 0 4px; }
+.quick .more { border: 0; background: none; padding: 0; min-height: 0; color: var(--accent); text-decoration: underline; font-size: 14px; }
+@media (max-width: 980px) { .quick { padding: 0 16px; } }
+@media (max-width: 700px) { .quick .lead { order: 0; } .quick .x { order: 1; } .quick ol { order: 2; flex-basis: 100%; flex-direction: column; } .quick .more { order: 3; } }
+dialog.drawer { margin: 0 0 0 auto; height: 100%; max-height: 100%; width: min(560px, 100vw); max-width: 100vw; border: 0; border-left: 1px solid var(--line); padding: 0; background: var(--panel); color: var(--ink); }
+dialog.drawer::backdrop { background: rgba(0,0,0,.35); }
+dialog.drawer .dh { position: sticky; top: 0; display: flex; align-items: center; gap: 10px; padding: 14px 18px; background: var(--panel); border-bottom: 1px solid var(--line); z-index: 1; }
+dialog.drawer .dh h2 { margin: 0; font-size: 18px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--ink); padding: 0; }
+dialog.drawer .dh button { margin-left: auto; }
+dialog.drawer .db { padding: 6px 18px 28px; font-size: 14.5px; }
+dialog.drawer details { border-bottom: 1px solid var(--line); padding: 10px 0; }
+dialog.drawer summary { cursor: pointer; font-weight: 600; font-size: 15px; }
+dialog.drawer details > div { padding-top: 8px; }
+dialog.drawer p { margin: 0 0 8px; }
+dialog.drawer ul { margin: 0 0 8px; padding-left: 18px; } dialog.drawer li { margin: 3px 0; }
+dialog.drawer table { font-size: 13.5px; }
+dialog.drawer pre { background: var(--code-bg, var(--chip)); padding: 8px; border-radius: 6px; font-size: 12.5px; overflow-x: auto; }
+kbd { font-family: "Fira Mono", ui-monospace, monospace; font-size: 12px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--bg); }
+
+.home { flex-basis: 100%; font-size: 13px; color: var(--muted); text-decoration: none; margin-bottom: -6px; }
+.home:hover, .home:focus-visible { color: var(--accent); }
+</style>
+</head>
+<body>
+<nav class="lang-bar" aria-label="Language / Język"><a href="../which-agent.html" hreflang="en" lang="en" data-lang="en">EN</a><span class="lb-sep">|</span><b aria-current="true">PL</b></nav><style>.lang-bar{position:absolute;top:8px;right:14px;z-index:50;display:flex;gap:6px;align-items:center;font:600 12.5px/1 "Fira Sans","Segoe UI",system-ui,sans-serif;background:rgba(255,255,255,.85);color:#2b2b2b;border:1px solid #dddad3;border-radius:999px;padding:5px 11px}.lang-bar a{color:#c8102e;text-decoration:none}.lang-bar a:hover{text-decoration:underline}.lang-bar b{color:#2b2b2b}.lang-bar .lb-sep{color:#9a978f;font-weight:400}.lang-bar .lb-home{font-weight:500}@media (prefers-color-scheme:dark){.lang-bar{background:rgba(36,37,40,.9);color:#e9e7e2;border-color:#3a3b3f}.lang-bar b{color:#e9e7e2}.lang-bar a{color:#ff5a6e}}@media print{.lang-bar{display:none}}</style><script>document.querySelectorAll(".lang-bar [data-lang]").forEach(function(a){a.addEventListener("click",function(){try{localStorage.setItem("agents-lang",a.dataset.lang)}catch(e){}})});</script>
+<header class="top">
+  <a class="home" href="index.html">← Wszystkie narzędzia</a>
+  <h1>Jaki to <span>agent</span>?</h1>
+  <p>Rozpoznawaj architektury agentów po zachowaniu i projektuj najprostszą, która wykona zadanie.</p>
+  <button class="helpbtn" data-open-help="" aria-haspopup="dialog"><span class="q">?</span>Pomoc</button>
+</header>
+<div class="quick" id="quick" hidden><div class="in">
+  <span class="lead">Szybki start</span>
+  <ol>
+    <li><span><b>Rozpoznaj</b>: przeczytaj opis zachowania, wybierz architekturę i to, czy agent się uczy, naciśnij <b>Sprawdź</b>.</span></li>
+    <li><span><b>Zbuduj</b>: włączaj elementy, aż da się spełnić każde wymaganie, potem naciśnij <b>Sprawdź projekt</b>.</span></li>
+    <li><span>Celuj w <b>najprostszego</b> agenta, który działa: zbędne elementy są oznaczane.</span></li>
+  </ol>
+  <button class="more">Pełny przewodnik</button>
+  <button class="x" aria-label="Ukryj szybki start">×</button>
+</div></div>
+<div class="modes" role="group" aria-label="Tryb">
+  <button id="mIdentify" aria-pressed="true">Rozpoznaj</button>
+  <button id="mBuild" aria-pressed="false">Zbuduj</button>
+  <span class="desc" id="modeDesc"></span>
+</div>
+
+<main>
+  <aside class="stack">
+    <section class="panel pad" id="listPanel">
+      <details open id="listDetails">
+        <summary><h2 id="listTitle">Przypadki</h2> <span class="small" id="listCount"></span></summary>
+        <ul id="list"></ul>
+      </details>
+    </section>
+    <section class="panel pad">
+      <h2>Postęp<button data-tip="progress" aria-label="O postępie"></button></h2>
+      <div id="score"></div>
+      <button id="resetAll" style="margin-top:10px;width:100%" aria-live="polite">Wyczyść cały postęp</button>
+    </section>
+  </aside>
+  <section class="panel card" id="card" aria-live="polite"></section>
+</main>
+
+<dialog class="drawer" id="help" aria-labelledby="helpTitle">
+  <div class="dh"><h2 id="helpTitle">Jak korzystać z ćwiczenia „Jaki to agent?”</h2><button class="close">Zamknij</button></div>
+  <div class="db">
+    <details open data-s="what"><summary>Do czego to służy?</summary><div>
+      <p>Russell i Norvig opisują cztery podstawowe programy agentów – każdy dodaje jedną zdolność do poprzedniego – oraz sposób, by każdy z nich mógł się uczyć. Tutaj ćwiczysz oba kierunki:</p>
+      <ul>
+        <li><b>Rozpoznaj</b>: na podstawie opisu zachowania ustal, jaka architektura za nim stoi.</li>
+        <li><b>Zbuduj</b>: na podstawie listy wymagań złóż najprostszą architekturę, która je spełni, i patrz, jak powstaje jej diagram.</li>
+      </ul>
+    </div></details>
+    <details data-s="types"><summary>Cztery architektury w minutę</summary><div>
+      <ul>
+        <li><b>Prosty odruchowy</b>: warunek → akcja tylko na podstawie <i>bieżącej percepcji</i>. Bez pamięci.</li>
+        <li><b>Odruchowy z modelem</b>: utrzymuje <b>stan wewnętrzny</b>, aktualizowany modelem tego, jak zmienia się świat i co robią jego akcje. Nadal wybiera według reguł.</li>
+        <li><b>Oparty na celach</b>: wie, które sytuacje są <b>pożądane</b>, i przewiduje „co się stanie, jeśli zrobię A?”, by je osiągnąć (przeszukiwanie, planowanie).</li>
+        <li><b>Oparty na użyteczności</b>: ocenia stany na <b>skali</b>, więc potrafi godzić sprzeczne cele i ważyć prawdopodobieństwa: maksymalizuje oczekiwaną użyteczność.</li>
+        <li><b>+ Uczenie się</b>: każdy z nich może dostać <b>krytyka</b> (informacja zwrotna względem stałego standardu), <b>element uczący</b> (wprowadza ulepszenia) i <b>generator problemów</b> (proponuje akcje eksploracyjne).</li>
+      </ul>
+    </div></details>
+    <details data-s="identify"><summary>Tryb „Rozpoznaj”</summary><div>
+      <ol>
+        <li>Przeczytaj przypadek. Szukaj <b>dowodów</b>: czy coś pamięta? Czy ma cel podróży? Czy waży kilka rzeczy naraz? Czy z czasem działa lepiej?</li>
+        <li>Wybierz architekturę i odpowiedz „Czy się uczy?”, potem <b>Sprawdź</b>.</li>
+        <li>Informacja zwrotna podkreśla wskazówki w tekście, w kolorze tego, co zdradzają (legenda pod tekstem).</li>
+      </ol>
+      <p>Wybierz <b>najprostszą</b> architekturę, która wyjaśnia zachowanie. Termostat <i>dałoby się</i> zbudować jako maksymalizator użyteczności, ale nic w jego zachowaniu tego nie wymaga.</p>
+    </div></details>
+    <details data-s="build"><summary>Tryb „Zbuduj”</summary><div>
+      <ol>
+        <li>Przeczytaj zadanie i jego wymagania.</li>
+        <li>Włączaj i wyłączaj elementy w lewej kolumnie. Diagram i nazwa architektury zmieniają się na bieżąco; ostrzeżenia wskazują niespójne połączenia (np. cele bez sposobu przewidywania skutków).</li>
+        <li><b>Sprawdź projekt</b> oznacza każde wymaganie ✓ lub ✗ i wskazuje elementy <b>niepotrzebne</b>: bardziej złożony agent jest wolniejszy, trudniejszy w budowie i trudniej mu zaufać.</li>
+      </ol>
+    </div></details>
+    <details data-s="components"><summary>Elementy</summary><div>
+      <ul>
+        <li><b>Stan</b>: co agent obecnie sądzi o świecie, także o tym, czego teraz nie widzi.</li>
+        <li><b>Jak zmienia się świat</b>: zmiany zachodzące bez udziału agenta (inne auta jadą, pojawia się brud).</li>
+        <li><b>Co robią moje akcje</b>: skutki własnych akcji agenta. Potrzebne zarówno do aktualizacji stanu, jak i do przewidywania „co, jeśli zrobię A?”.</li>
+        <li><b>Cele</b>: opisy pożądanych sytuacji (binarnie: osiągnięte albo nie).</li>
+        <li><b>Użyteczność</b>: liczba mówiąca, jak dobry jest stan; pozwala na kompromisy i wartości oczekiwane.</li>
+        <li><b>Krytyk</b>, <b>element uczący</b>, <b>generator problemów</b>: części agenta uczącego się.</li>
+      </ul>
+      <p>Reguły warunek–akcja są rysowane automatycznie, gdy nie ma celów ani użyteczności: wtedy decydują reguły.</p>
+    </div></details>
+    <details data-s="data"><summary>Twój postęp</summary><div>
+      <p>Zapisywany tylko w tej przeglądarce. <b>Wyczyść cały postęp</b> wymaga drugiego kliknięcia przed usunięciem. <b>Spróbuj ponownie</b> powtarza jeden przypadek lub zadanie.</p>
+      <p>Skróty: <kbd>?</kbd> otwiera ten przewodnik, <kbd>Esc</kbd> go zamyka.</p>
+    </div></details>
+  </div>
+</dialog>
+
+<footer>Agenci AI w praktyce · Uniwersytet SWPS · architektury według: Russell i Norvig, <i>Sztuczna inteligencja. Nowe spojrzenie</i> (wyd. 4), §2.4. Postęp jest zapisywany tylko w tej przeglądarce.</footer>
+
+<script>
+"use strict";
+/* ============================================================ data */
+const ARCH = [
+  { k: "reflex", name: "Prosty odruchowy", sub: "bieżąca percepcja → reguła" },
+  { k: "model", name: "Odruchowy z modelem", sub: "stan wewnętrzny + reguły" },
+  { k: "goal", name: "Oparty na celach", sub: "przewiduje skutki, by osiągnąć cele" },
+  { k: "utility", name: "Oparty na użyteczności", sub: "maksymalizuje oczekiwaną użyteczność" },
+];
+const ARCH_NAME = { reflex: "Prosty agent odruchowy", model: "Agent odruchowy z modelem", goal: "Agent oparty na celach", utility: "Agent oparty na użyteczności" };
+
+/* Identify cases. clues: [substring, kind] with kind in reflex|state|goal|utility|learn */
+const CASES = [
+  { id: "thermostat", title: "Termostat pokojowy", a: "reflex", learn: false,
+    text: "Termostat na ścianie włącza piec, gdy temperatura w pokoju spadnie poniżej 20 °C, i wyłącza go, gdy przekroczy 21 °C. Każdej zimy robi dokładnie to samo.",
+    clues: [["włącza piec, gdy temperatura w pokoju spadnie poniżej 20 °C", "reflex"], ["Każdej zimy robi dokładnie to samo", "reflex"]],
+    why: "Każda akcja zależy tylko od bieżącego odczytu temperatury: to para reguł warunek–akcja. Nic nie jest zapamiętywane, nie ma rozumowania o celu, a zachowanie nigdy się nie zmienia." },
+  { id: "stickleback", title: "Ciernik", a: "reflex", learn: false,
+    text: "W okresie godowym samiec ciernika atakuje każdego intruza z czerwonym brzuchem. Badacze odkryli, że równie zaciekle atakuje toporny kawałek drewna pomalowany na czerwono, a ignoruje realistyczny model samca bez czerwonego koloru.",
+    clues: [["atakuje każdego intruza z czerwonym brzuchem", "reflex"], ["równie zaciekle atakuje toporny kawałek drewna pomalowany na czerwono", "reflex"]],
+    why: "Stała reguła bodziec–reakcja: czerwone → atak. Wyzwalaczem jest jedna cecha bieżącej percepcji, a nie model tego, czym jest rywal." },
+  { id: "sphex", title: "Osa grzebacz (Sphex)", a: "reflex", learn: false,
+    text: "Osa przeciąga sparaliżowaną gąsienicę do norki, wchodzi do środka, by ją sprawdzić, a potem wychodzi i wciąga gąsienicę. Jeśli eksperymentator przesunie gąsienicę o kilka centymetrów, gdy osa jest w środku, osa przeciąga ją z powrotem do wejścia i znów sprawdza norkę, dziesiątki razy z rzędu.",
+    clues: [["przeciąga ją z powrotem do wejścia i znów sprawdza norkę", "reflex"], ["dziesiątki razy z rzędu", "reflex"]],
+    why: "Każdy krok jest wyzwalany przez to, co osa w danej chwili postrzega („gąsienicy nie ma przy wejściu” → przeciągnij ją tam; „gąsienica przy wejściu” → sprawdź norkę). Nie pamięta, że właśnie sprawdzała, i nigdy się nie dostosowuje: to brak autonomii (AIMA §2.2.3)." },
+  { id: "spam", title: "Samodoskonalący się filtr spamu", a: "reflex", learn: true,
+    text: "Każdy przychodzący e-mail jest oznaczany jako spam albo nie-spam wyłącznie na podstawie jego słów i nagłówków. Co noc filtr jest ponownie trenowany na wiadomościach, które użytkownicy przenieśli z folderu spamu przyciskiem „To nie spam”.",
+    clues: [["oznaczany jako spam albo nie-spam wyłącznie na podstawie jego słów i nagłówków", "reflex"], ["ponownie trenowany na wiadomościach, które użytkownicy przenieśli z folderu spamu", "learn"]],
+    why: "Decyzja jest odruchem: jedna wiadomość na wejściu, jedna etykieta na wyjściu, bez pamięci wcześniejszych wiadomości. Ale reguły ulepsza element uczący, a kliknięcia „To nie spam” są informacją zwrotną dla krytyka. Uczenie się można dodać nawet do najprostszej architektury." },
+  { id: "braking", title: "Automatyczne hamowanie awaryjne", a: "model", learn: false,
+    text: "Samochód porównuje bieżącą klatkę z kamery z poprzednią. Gdy światła stopu auta z przodu zapalą się między dwiema klatkami albo odstęp maleje szybciej niż próg, zaczyna hamować.",
+    clues: [["porównuje bieżącą klatkę z kamery z poprzednią", "state"], ["zapalą się między dwiema klatkami", "state"], ["zaczyna hamować", "reflex"]],
+    why: "Jedna klatka nie wystarczy (starsze auta mają nietypowe układy świateł; światła tylne mogą już świecić), więc system przechowuje poprzednią klatkę: to stan wewnętrzny. Sama decyzja jest nadal regułą. To dokładnie przykład hamowania z AIMA dla agenta odruchowego z modelem." },
+  { id: "elevator", title: "Sterownik windy", a: "model", learn: false,
+    text: "Sterownik przechowuje listę pięter, na których wciśnięto przyciski, i pamięta bieżący kierunek jazdy. Jedzie dalej w tym kierunku, zatrzymując się na wezwanych piętrach, i zawraca dopiero, gdy przed nim nie ma już wezwań.",
+    clues: [["przechowuje listę pięter, na których wciśnięto przyciski", "state"], ["pamięta bieżący kierunek jazdy", "state"], ["zawraca dopiero, gdy przed nim nie ma już wezwań", "reflex"]],
+    why: "Wciśnięte przyciski i kierunek to stan wewnętrzny. Zachowanie to stała reguła („algorytm windy”, SCAN) stosowana do tego stanu, a nie szukanie najlepszego planu." },
+  { id: "roomba", title: "Odkurzacz z mapą", a: "model", learn: false,
+    text: "Podczas sprzątania robot buduje mapę mieszkania z lidaru i zaznacza obszary, które już posprzątał. Działa według stałego schematu: sprząta najbliższy nieposprzątany obszar, a gdy wszystko jest posprzątane, wraca do stacji dokującej.",
+    clues: [["buduje mapę mieszkania", "state"], ["zaznacza obszary, które już posprzątał", "state"], ["Działa według stałego schematu", "reflex"]],
+    why: "Mapa i znaczniki „posprzątane” to stan wewnętrzny, który rekompensuje częściową obserwowalność. Wybór akcji to stała reguła na tym stanie. Gdyby zamiast tego planował trasy tak, by zminimalizować czas, byłby oparty na celach lub użyteczności." },
+  { id: "gps", title: "Nawigacja samochodowa", a: "goal", learn: false,
+    text: "Kierowca wpisuje cel podróży. Nawigacja wyznacza ciąg skrętów, który tam prowadzi, a gdy kierowca przegapi zjazd, od razu wyznacza nową trasę do tego samego celu.",
+    clues: [["wpisuje cel podróży", "goal"], ["wyznacza ciąg skrętów, który tam prowadzi", "goal"], ["wyznacza nową trasę do tego samego celu", "goal"]],
+    why: "Jest jawny cel (miejsce docelowe), a agent szuka ciągu akcji, który do niego prowadzi, i planuje od nowa, gdy świat się zmienia. Zmień cel, a ten sam program zachowa się inaczej bez nowych reguł: to znak rozpoznawczy agenta opartego na celach." },
+  { id: "rubik", title: "Program układający kostkę Rubika", a: "goal", learn: false,
+    text: "Dla pomieszanej kostki program przegląda ciągi obrotów ścianek, przewidując wygląd kostki po każdym obrocie, aż znajdzie taki, który kończy się stanem ułożonym.",
+    clues: [["przewidując wygląd kostki po każdym obrocie", "goal"], ["kończy się stanem ułożonym", "goal"]],
+    why: "Przeszukiwanie z modelem tego, co robi każda akcja, w stronę celu binarnego (ułożona albo nie). Kompromisy nie są potrzebne: każde rozwiązanie jest „dobre” (preferowanie najkrótszego dodałoby prosty koszt – początek użyteczności)." },
+  { id: "router", title: "Planer tras z preferencjami", a: "utility", learn: false,
+    text: "Dla kursu ciężarówki planer porównuje trasy kandydujące pod względem oczekiwanego czasu przejazdu, opłat drogowych, kosztu paliwa i ryzyka utknięcia w korku, i wybiera trasę z najlepszą sumą ważoną.",
+    clues: [["porównuje trasy kandydujące", "goal"], ["oczekiwanego czasu przejazdu, opłat drogowych, kosztu paliwa i ryzyka", "utility"], ["najlepszą sumą ważoną", "utility"]],
+    why: "Każda trasa prowadzi do celu; różnią się tym, jak są dobre. Łączenie kilku kryteriów i prawdopodobieństw (ryzyko korka) w jedną ocenę to funkcja użyteczności, a wybór najlepszej wartości oczekiwanej to agent oparty na użyteczności." },
+  { id: "poker", title: "Bot do pokera", a: "utility", learn: false,
+    text: "Dla każdej możliwej akcji (pas, sprawdzenie, podbicie) bot szacuje prawdopodobieństwo wygrania rozdania i żetony, które by wygrał lub stracił, i wybiera akcję z największym oczekiwanym zyskiem w żetonach.",
+    clues: [["szacuje prawdopodobieństwo wygrania", "utility"], ["żetony, które by wygrał lub stracił", "utility"], ["największym oczekiwanym zyskiem w żetonach", "utility"]],
+    why: "Prawdopodobieństwa × wypłaty → wartość oczekiwana; wybierz maksimum. To definicja agenta opartego na użyteczności (decyzyjno-teoretycznego)." },
+  { id: "alphazero", title: "AlphaZero", a: "utility", learn: true,
+    text: "Program przegląda możliwe ruchy naprzód i ocenia pozycje siecią neuronową, która szacuje szansę wygranej. Ulepsza tę sieć, rozgrywając miliony partii sam ze sobą i porównując swoje przewidywania z rzeczywistymi wynikami.",
+    clues: [["przegląda możliwe ruchy naprzód", "goal"], ["szacuje szansę wygranej", "utility"], ["Ulepsza tę sieć, rozgrywając miliony partii sam ze sobą", "learn"], ["porównując swoje przewidywania z rzeczywistymi wynikami", "learn"]],
+    why: "Pozycje dostają stopniowaną wartość (prawdopodobieństwo wygranej), a nie tylko wygrana/przegrana, a ruchy są wybierane tak, by ją maksymalizować: agent oparty na użyteczności. Gra z samym sobą dostarcza doświadczenia; porównywanie przewidywań z wynikami partii to krytyk; aktualizacja sieci to element uczący." },
+  { id: "recommender", title: "Rekomendacje w serwisie streamingowym", a: "utility", learn: true,
+    text: "Serwis wybiera kolejny tytuł, który maksymalizuje przewidywany czas oglądania dla tego widza. Przewidywania są aktualizowane na podstawie tego, co ludzie faktycznie oglądają, a niewielka część rekomendacji celowo pokazuje tytuły, o których system wie niewiele, by sprawdzić, czy widzowi się spodobają.",
+    clues: [["maksymalizuje przewidywany czas oglądania", "utility"], ["aktualizowane na podstawie tego, co ludzie faktycznie oglądają", "learn"], ["celowo pokazuje tytuły, o których system wie niewiele", "learn"]],
+    why: "Stopniowany cel (przewidywany czas oglądania) → agent oparty na użyteczności. Aktualizacja przewidywań na podstawie informacji zwrotnej to uczenie się, a celowe polecanie mało znanych tytułów to generator problemów: eksploracja." },
+  { id: "llmagent", title: "Agent LLM do programowania", a: "goal", learn: false,
+    text: "Na podstawie zgłoszenia błędu agent LLM czyta pliki, uruchamia testy, trzyma wyniki w swoim oknie kontekstu i edytuje kod, aż nieprzechodzący test przejdzie. Wagi jego modelu pozostają takie same od zadania do zadania.",
+    clues: [["trzyma wyniki w swoim oknie kontekstu", "state"], ["aż nieprzechodzący test przejdzie", "goal"], ["Wagi jego modelu pozostają takie same", "reflex"]],
+    why: "Okno kontekstu to jego stan wewnętrzny; „nieprzechodzący test przejdzie” to jawny cel binarny, do którego dąży wieloetapowymi akcjami. Nie uczy się w sensie AIMA: dostosowanie do kontekstu w ramach jednego zadania to stan, a nie element uczący zmieniający agenta. (Gdyby ważył koszt, czas i ryzyko, przesunąłby się w stronę użyteczności)." },
+];
+
+/* Build tasks. needs: list of requirement objects {t, need} with need in memory|predict|goals|tradeoff|learn|explore|none */
+const TASKS = [
+  { id: "b-thermo", title: "Termostat", target: "Prosty agent odruchowy",
+    text: "Zaprojektuj program sterujący prostego termostatu grzewczego z jednym czujnikiem temperatury.",
+    reqs: [{ t: "Włączać ogrzewanie poniżej 20 °C i wyłączać powyżej 21 °C na podstawie bieżącego odczytu.", need: "none" }] },
+  { id: "b-brake", title: "Hamowanie awaryjne", target: "Agent odruchowy z modelem",
+    reqs: [{ t: "Wykryć, że auto z przodu zaczęło hamować: światła stopu zapalają się między dwiema kolejnymi klatkami z kamery.", need: "memory" }, { t: "Wtedy natychmiast zahamować (wystarczy stała reguła).", need: "none" }],
+    text: "Zaprojektuj program systemu automatycznego hamowania awaryjnego." },
+  { id: "b-blindvac", title: "Odkurzacz bez czujnika położenia", target: "Agent odruchowy z modelem",
+    text: "Robot sprzątający działa w korytarzu z 4 pól. Wykrywa tylko, czy jego bieżące pole jest brudne; nie ma czujnika położenia.",
+    reqs: [{ t: "Wiedzieć, na którym polu się znajduje, śledząc własne ruchy.", need: "memory" }, { t: "Przestać się ruszać, gdy każde pole zostało posprzątane (ruchy kosztują energię).", need: "memory" }] },
+  { id: "b-warehouse", title: "Robot magazynowy", target: "Agent oparty na celach",
+    text: "Robot w magazynie przy każdym zamówieniu dostaje nowy regał docelowy i musi do niego dojechać, omijając regały.",
+    reqs: [{ t: "Śledzić swoje położenie między skanami lidaru.", need: "memory" }, { t: "Przyjmować inny cel przy każdym zamówieniu bez przeprogramowywania.", need: "goals" }, { t: "Zaplanować ciąg ruchów, przewidując, dokąd zaprowadzi go każdy ruch.", need: "predict" }] },
+  { id: "b-taxi", title: "Autonomiczna taksówka", target: "Agent oparty na użyteczności",
+    text: "Samojezdna taksówka wiezie pasażerów przez ruch miejski.",
+    reqs: [{ t: "Śledzić auta chwilowo zasłonięte przez ciężarówkę.", need: "memory" }, { t: "Dojechać do celu podanego przez pasażera.", need: "goals" }, { t: "Przewidywać skutki manewrów przed wyborem jednego z nich.", need: "predict" }, { t: "Godzić czas przejazdu, zużycie paliwa, komfort i bezpieczeństwo przy niepewnym ruchu.", need: "tradeoff" }] },
+  { id: "b-spam", title: "Filtr spamu", target: "Prosty agent odruchowy + uczenie się",
+    text: "Serwis pocztowy oznacza każdą przychodzącą wiadomość.",
+    reqs: [{ t: "Oznaczać każdą wiadomość na podstawie jej własnej treści; wcześniejsze wiadomości nie mają znaczenia.", need: "none" }, { t: "Z czasem działać lepiej dzięki kliknięciom użytkowników „To nie spam” i „Zgłoś spam”.", need: "learn" }] },
+  { id: "b-dock", title: "Uczący się robot sprzątający", target: "Agent oparty na celach + uczenie się",
+    text: "Domowy robot sprzątający z mapą i baterią.",
+    reqs: [{ t: "Pamiętać, które pokoje dziś posprzątał.", need: "memory" }, { t: "Wrócić do stacji dokującej, zanim rozładuje się bateria, planując drogę.", need: "goals" }, { t: "Przewidywać, dokąd zaprowadzi go każda ścieżka.", need: "predict" }, { t: "Uczyć się z doświadczenia, gdzie i kiedy zwykle gromadzi się brud.", need: "learn" }] },
+  { id: "b-music", title: "Rekomendacje muzyczne", target: "Agent oparty na użyteczności + uczenie się (z eksploracją)",
+    text: "Aplikacja streamingowa wybiera kolejny utwór dla każdego słuchacza.",
+    reqs: [{ t: "Pamiętać, co zostało odtworzone w bieżącej sesji.", need: "memory" }, { t: "Przewidywać, jak słuchacz zareaguje na każdy kandydujący utwór.", need: "predict" }, { t: "Wybrać utwór o najdłuższym oczekiwanym czasie słuchania.", need: "tradeoff" }, { t: "Uczyć się gustu każdego słuchacza z pominięć i polubień.", need: "learn" }, { t: "Od czasu do czasu próbować nieznanego gatunku, by odkryć nowych ulubieńców.", need: "explore" }] },
+];
+
+const COMPONENTS = [
+  { group: "Pamięć", items: [
+    { k: "state", name: "Stan", kind: "state" },
+    { k: "evolves", name: "Jak zmienia się świat", kind: "state" },
+  ] },
+  { group: "Przewidywanie", items: [{ k: "actions", name: "Co robią moje akcje", kind: "state" }] },
+  { group: "Cele działania", items: [
+    { k: "goals", name: "Cele", kind: "goal" },
+    { k: "utility", name: "Użyteczność", kind: "utility" },
+  ] },
+  { group: "Uczenie się", items: [
+    { k: "critic", name: "Krytyk", kind: "learn" },
+    { k: "learner", name: "Element uczący", kind: "learn" },
+    { k: "problem", name: "Generator problemów", kind: "learn" },
+  ] },
+];
+const ALLC = COMPONENTS.flatMap((g) => g.items.map((i) => i.k));
+const CNAME = Object.fromEntries(COMPONENTS.flatMap((g) => g.items.map((i) => [i.k, i.name])));
+
+const NEED = {
+  none: { ok: () => true, why: "Bieżąca percepcja wystarczy: załatwia to reguła warunek–akcja." },
+  memory: { ok: (c) => c.state && (c.evolves || c.actions), why: "Wymaga wewnętrznego Stanu, aktualizowanego modelem (Jak zmienia się świat i/lub Co robią moje akcje)." },
+  predict: { ok: (c) => c.actions, why: "Przewidywanie „co się stanie, jeśli zrobię A” wymaga elementu Co robią moje akcje." },
+  goals: { ok: (c) => c.goals || c.utility, why: "Cel zmieniający się z zadania na zadanie to Cel (może go też zakodować funkcja Użyteczności)." },
+  tradeoff: { ok: (c) => c.utility, why: "Ważenie kilku kryteriów i niepewnych skutków wymaga funkcji Użyteczności; cele są tylko osiągnięte albo nie." },
+  learn: { ok: (c) => c.critic && c.learner, why: "Doskonalenie się na podstawie informacji zwrotnej wymaga Krytyka (ocenia względem standardu) i Elementu uczącego (wprowadza zmiany)." },
+  explore: { ok: (c) => c.problem && c.learner && c.critic, why: "Celowe próbowanie nowych rzeczy to zadanie Generatora problemów." },
+};
+// which components a requirement justifies
+const JUSTIFY = { memory: ["state", "evolves", "actions"], predict: ["actions"], goals: ["goals"], tradeoff: ["utility"], learn: ["critic", "learner"], explore: ["problem", "critic", "learner"], none: [] };
+const EXTRA_WHY = {
+  state: "żadne wymaganie nie potrzebuje pamięci: bieżąca percepcja wystarczy.",
+  evolves: "nic nie musi być śledzone w czasie.",
+  actions: "nic nie musi być przewidywane ani śledzone.",
+  goals: "zachowanie jest stałe: nie ma zmiennego celu, o którym trzeba rozumować.",
+  utility: "nie jest wymagany kompromis między kryteriami.",
+  critic: "zadanie nie wymaga, by agent się doskonalił.",
+  learner: "zadanie nie wymaga, by agent się doskonalił.",
+  problem: "żadne wymaganie nie dotyczy celowej eksploracji.",
+};
+
+/* ============================================================ storage */
+const KEY = "which-agent-pl-v1";
+let store = { mode: "identify", id: {}, build: {} };
+try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s && s.id && s.build) store = s; } catch (e) {}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} }
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let cur = { identify: 0, build: 0 };
+
+/* ============================================================ classification of a component set */
+function classify(c) {
+  const base = c.utility ? "utility" : c.goals ? "goal" : c.state ? "model" : "reflex";
+  const learning = c.critic && c.learner;
+  const warns = [];
+  if ((c.goals || c.utility) && !c.actions) warns.push("Cele i użyteczność dotyczą przyszłości: bez elementu „Co robią moje akcje” agent nie przewidzi, do czego prowadzi akcja.");
+  if (c.state && !c.evolves && !c.actions) warns.push("Stanu bez modelu nie da się aktualizować: dodaj „Jak zmienia się świat” i/lub „Co robią moje akcje”.");
+  if (!c.state && c.evolves && !c.goals && !c.utility) warns.push("„Jak zmienia się świat” przydaje się tylko ze Stanem (albo do przewidywania).");
+  if (c.learner && !c.critic) warns.push("Element uczący potrzebuje informacji zwrotnej: dodaj Krytyka.");
+  if (c.critic && !c.learner) warns.push("Bez Elementu uczącego informacja zwrotna krytyka nigdzie nie trafia.");
+  if (c.problem && !c.learner) warns.push("Generator problemów służy elementowi uczącemu: dodaj go.");
+  return { base, learning, name: ARCH_NAME[base] + (learning ? " + uczenie się" : ""), warns };
+}
+
+/* ============================================================ SVG diagram */
+function textW(t, size) { return t.length * size * 0.56 + 22; }
+function drawAgent(c) {
+  const L = c.critic || c.learner || c.problem;
+  const W = 760, H = 470, ax0 = 10, ax1 = 600, ex0 = 622, ex1 = 668;
+  const rx = 470, bw = 186, bh = 46;
+  const ox = L ? 285 : 190;
+  const showP = c.goals || c.utility, showH = c.utility;
+  const boxes = [["W", "Jaki jest świat\nteraz"]];
+  if (showP) boxes.push(["P", "Jaki będzie świat,\njeśli wykonam akcję A"]);
+  if (showH) boxes.push(["H", "Jak zadowolony\nbędę w takim stanie"]);
+  boxes.push(["A", "Jaką akcję\nwykonać teraz"]);
+  const top = 92, bot = 388, pos = {};
+  boxes.forEach(([k], i) => (pos[k] = top + (boxes.length === 1 ? 0 : (i * (bot - top)) / (boxes.length - 1))));
+  const v = (n) => "var(--" + n + ")";
+  let s = "";
+  const defs = '<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="' + v("ink") + '"/></marker></defs>';
+  const line = (x1, y1, x2, y2, extra) => '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + v("ink") + '" stroke-width="1.3" marker-end="url(#ah)"' + (extra || "") + "/>";
+  const label = (x, y, t, size, col, anchor, weight) => '<text x="' + x + '" y="' + y + '" font-size="' + (size || 13) + '" fill="' + (col || v("ink")) + '" text-anchor="' + (anchor || "middle") + '"' + (weight ? ' font-weight="' + weight + '"' : "") + ">" + esc(t) + "</text>";
+  const box = (cx, cy, t, w, col) => {
+    const ww = w || bw;
+    let r = '<rect x="' + (cx - ww / 2) + '" y="' + (cy - bh / 2) + '" width="' + ww + '" height="' + bh + '" fill="' + v("panel") + '" stroke="' + (col || v("ink")) + '" stroke-width="' + (col ? 2 : 1.2) + '"/>';
+    const ls = t.split("\n");
+    ls.forEach((l, i) => (r += label(cx, cy + 5 + (i - (ls.length - 1) / 2) * 16, l, 13)));
+    return r;
+  };
+  const oval = (cx, cy, t, col) => {
+    const w = textW(t, 13);
+    return { svg: '<rect x="' + (cx - w / 2) + '" y="' + (cy - 14) + '" width="' + w + '" height="28" rx="14" fill="' + v("panel") + '" stroke="' + (col || v("ink")) + '" stroke-width="' + (col ? 2.2 : 1.2) + '"/>' + label(cx, cy + 5, t, 13), r: cx + w / 2, l: cx - w / 2 };
+  };
+  // frame
+  s += '<rect x="' + ax0 + '" y="10" width="' + (ax1 - ax0) + '" height="' + (H - 20) + '" rx="16" fill="' + v("agent-soft") + '" stroke="' + v("agent") + '" stroke-width="1.5"/>';
+  s += '<rect x="' + ex0 + '" y="10" width="' + (ex1 - ex0) + '" height="' + (H - 20) + '" rx="14" fill="' + v("env-soft") + '" stroke="' + v("env") + '" stroke-width="1.5"/>';
+  s += '<text x="' + (ex0 + ex1) / 2 + '" y="' + H / 2 + '" font-size="15" fill="' + v("ink") + '" text-anchor="middle" transform="rotate(90 ' + (ex0 + ex1) / 2 + " " + H / 2 + ')">Środowisko</text>';
+  s += label(ax0 + 14, H - 24, "Agent", 17, v("agent"), "start", 600);
+  s += label(rx, 40, "Sensory", 13);
+  s += line((ex0 + ex1) / 2, 36, rx + 32, 36);
+  s += label(rx, 446, "Aktuatory", 13);
+  s += line(rx + 36, 442, (ex0 + ex1) / 2, 442);
+  // performance element outline when learning
+  if (L) {
+    s += '<rect x="' + (ox - 120) + '" y="56" width="' + (rx + bw / 2 + 12 - (ox - 120)) + '" height="364" rx="10" fill="none" stroke="' + v("c-learn") + '" stroke-dasharray="5 4" stroke-width="1.3"/>';
+    s += label(ox - 112, 72, "element wykonawczy", 11.5, v("c-learn"), "start");
+  }
+  // right column
+  boxes.forEach(([k, t]) => (s += box(rx, pos[k], t)));
+  s += line(rx, 46, rx, pos.W - bh / 2);
+  for (let i = 0; i < boxes.length - 1; i++) s += line(rx, pos[boxes[i][0]] + bh / 2, rx, pos[boxes[i + 1][0]] - bh / 2);
+  s += line(rx, pos.A + bh / 2, rx, 432);
+  // left column (ovals)
+  const target = (k) => pos[k];
+  let oy = 100;
+  if (c.state) {
+    const o = oval(ox, oy, "Stan", v("c-state"));
+    s += o.svg + line(o.r, oy, rx - bw / 2, pos.W - 8);
+    s += '<path d="M ' + (rx - bw / 2 + 10) + " " + (pos.W - bh / 2) + " C " + (rx - 60) + " " + (oy - 60) + ", " + (ox + 30) + " " + (oy - 50) + ", " + (ox + 6) + " " + (oy - 15) + '" fill="none" stroke="' + v("ink") + '" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#ah)"/>';
+    oy += 46;
+  }
+  if (c.evolves) {
+    const o = oval(ox, oy, "Jak zmienia się świat", v("c-state"));
+    s += o.svg + line(o.r, oy, rx - bw / 2, pos.W);
+    if (showP) s += line(o.r, oy, rx - bw / 2, pos.P - 6);
+    oy += 46;
+  }
+  if (c.actions) {
+    const o = oval(ox, oy, "Co robią moje akcje", v("c-state"));
+    s += o.svg;
+    if (c.state || c.evolves) s += line(o.r, oy, rx - bw / 2, pos.W + 8);
+    if (showP) s += line(o.r, oy, rx - bw / 2, pos.P + 6);
+    oy += 46;
+  }
+  if (c.utility) {
+    const y = target("H"); const o = oval(ox, y, "Użyteczność", v("c-utility"));
+    s += o.svg + line(o.r, y, rx - bw / 2, y);
+  }
+  if (c.goals) {
+    const y = c.utility ? Math.min(target("A"), target("H") + 52) : target("A");
+    const o = oval(ox, y, "Cele", v("c-goal"));
+    s += o.svg + line(o.r, y, rx - bw / 2, c.utility ? target("H") + 10 : y);
+  }
+  if (!c.goals && !c.utility) {
+    const y = target("A"); const o = oval(ox, y, "Reguły warunek–akcja", v("c-reflex"));
+    s += o.svg + line(o.r, y, rx - bw / 2, y);
+  }
+  // learning column
+  if (L) {
+    const lx = 82, lw = 120;
+    s += label(lx, 32, "Standard wydajności", 11.5, v("muted"));
+    if (c.critic) {
+      s += line(lx, 38, lx, 96);
+      s += box(lx, 118, "Krytyk", lw, v("c-learn"));
+      s += '<path d="M ' + (rx - 34) + ' 36 L ' + (lx + lw / 2 + 30) + " 36 L " + (lx + lw / 2 + 2) + ' 104" fill="none" stroke="' + v("ink") + '" stroke-width="1.2" marker-end="url(#ah)"/>';
+    }
+    if (c.learner) {
+      s += box(lx, 240, "Element\nuczący", lw, v("c-learn"));
+      if (c.critic) { s += line(lx, 141, lx, 216); s += label(lx - 6, 182, "ocena", 11, v("muted"), "end"); }
+      s += line(lx + lw / 2, 232, ox - 120, 232);
+      s += label(lx + lw / 2 + 6, 224, "zmiany", 11, v("muted"), "start");
+    }
+    if (c.problem) {
+      s += box(lx, 362, "Generator\nproblemów", lw, v("c-learn"));
+      if (c.learner) { s += line(lx, 263, lx, 338); s += label(lx - 6, 302, "cele uczenia", 11, v("muted"), "end"); }
+      s += line(lx + lw / 2, 362, rx - bw / 2, pos.A + 12);
+    }
+  }
+  return '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Diagram agenta: ' + esc(classify(c).name) + '" font-family="Fira Sans, Segoe UI, system-ui, sans-serif">' + defs + s + "</svg>";
+}
+
+/* ============================================================ helpers */
+function highlightClues(text, clues) {
+  let parts = [{ t: text }];
+  for (const [sub, kind] of clues) {
+    parts = parts.flatMap((p) => {
+      if (p.k) return [p];
+      const i = p.t.indexOf(sub);
+      if (i < 0) return [p];
+      return [{ t: p.t.slice(0, i) }, { t: sub, k: kind }, { t: p.t.slice(i + sub.length) }];
+    });
+  }
+  return parts.map((p) => (p.k ? '<mark class="' + p.k + '">' + esc(p.t) + "</mark>" : esc(p.t))).join("");
+}
+const LEGEND = '<div class="legend"><span><i style="border-color:var(--c-reflex)"></i>reguła odruchowa</span><span><i style="border-color:var(--c-state)"></i>stan wewnętrzny / model</span><span><i style="border-color:var(--c-goal)"></i>cel / przewidywanie</span><span><i style="border-color:var(--c-utility)"></i>użyteczność / kompromis</span><span><i style="border-color:var(--c-learn)"></i>uczenie się</span></div>';
+
+/* ============================================================ render: list + progress */
+function mode() { return store.mode; }
+function items() { return mode() === "identify" ? CASES : TASKS; }
+function resultOf(m, id) { return (m === "identify" ? store.id : store.build)[id]; }
+function renderList() {
+  const its = items(), m = mode();
+  $("listTitle").textContent = m === "identify" ? "Przypadki" : "Zadania projektowe";
+  const done = its.filter((x) => { const r = resultOf(m, x.id); return r && r.checked; }).length;
+  $("listCount").textContent = "· " + done + " / " + its.length + " gotowe";
+  $("list").innerHTML = its.map((x, i) => {
+    const r = resultOf(m, x.id);
+    const cls = !r || !r.checked ? "" : r.full ? "done" : "part";
+    return '<li><button data-i="' + i + '"' + (i === cur[m] ? ' aria-current="true"' : "") + '><span class="dot ' + cls + '" aria-hidden="true"></span>' + esc(x.title) + "</button></li>";
+  }).join("");
+  $("list").querySelectorAll("button").forEach((b) => (b.onclick = () => {
+    go(Number(b.dataset.i));
+    if (matchMedia("(max-width: 900px)").matches) $("card").scrollIntoView({ behavior: "smooth" });
+  }));
+}
+function renderScore() {
+  const a = CASES.filter((x) => store.id[x.id] && store.id[x.id].checked), af = a.filter((x) => store.id[x.id].full).length;
+  const b = TASKS.filter((x) => store.build[x.id] && store.build[x.id].checked), bf = b.filter((x) => store.build[x.id].full).length;
+  $("score").innerHTML = "<div><b>Rozpoznaj</b>: " + af + " w pełni trafnych z " + a.length + " sprawdzonych (przypadków: " + CASES.length + ")</div><div><b>Zbuduj</b>: " + bf + " minimalnych projektów z " + b.length + " sprawdzonych (zadań: " + TASKS.length + ")</div>";
+}
+
+/* ============================================================ render: identify */
+function renderIdentify() {
+  const c = CASES[cur.identify];
+  const r = store.id[c.id] = store.id[c.id] || { arch: null, learn: null, checked: false };
+  let h = '<div class="pad"><h1>' + esc(c.title) + '</h1><div class="meta"><span>Przypadek ' + (cur.identify + 1) + " z " + CASES.length + '</span></div><p class="desc">' + (r.checked ? highlightClues(c.text, c.clues) : esc(c.text)) + "</p>" + (r.checked ? LEGEND : "") + "</div>";
+  h += '<div class="step pad"><h3><span class="n">1</span>Jaka architektura wyjaśnia to zachowanie?<button data-tip="archs" aria-label="Cztery architektury"></button></h3><div class="arch" role="radiogroup">';
+  for (const a of ARCH) {
+    let mark = "";
+    if (r.checked) mark = a.k === c.a ? " correct" : a.k === r.arch ? " wrong" : "";
+    h += '<label><input type="radio" name="arch" value="' + a.k + '"' + (r.arch === a.k ? " checked" : "") + (r.checked ? " disabled" : "") + '><span class="opt' + mark + '"><b>' + a.name + "</b><span>" + a.sub + "</span></span></label>";
+  }
+  h += '</div><div class="learnq"><span>Czy się <b>uczy</b> (zmienia własny program na podstawie informacji zwrotnej)?</span><span class="pills">';
+  for (const [v, t] of [["yes", "Tak"], ["no", "Nie"]]) {
+    const corr = r.checked && (v === "yes") === c.learn ? " correct" : "";
+    h += '<label><input type="radio" name="learn" value="' + v + '"' + (r.learn === v ? " checked" : "") + (r.checked ? " disabled" : "") + '><span class="' + corr.trim() + '">' + t + "</span></label>";
+  }
+  h += "</span></div>";
+  if (r.checked) {
+    const okA = r.arch === c.a, okL = (r.learn === "yes") === c.learn;
+    const cls = okA && okL ? "ok" : okA || okL ? "mid" : "bad";
+    h += '<div class="feedback ' + cls + '"><p><b>' + (okA && okL ? "✓ Dobrze." : okA ? "Architektura dobrze, uczenie się źle." : okL ? "Uczenie się dobrze, architektura źle." : "✗ Niezupełnie.") + "</b> To <b>" + ARCH_NAME[c.a].toLowerCase() + (c.learn ? " z uczeniem się" : "") + "</b>.</p><p>" + esc(c.why) + "</p></div>";
+  }
+  h += '<div class="actions">';
+  if (!r.checked) h += '<button class="primary" id="check">Sprawdź</button><span class="small" id="msg"></span>';
+  else h += '<button id="retry">Spróbuj ponownie</button>';
+  h += '<span style="flex:1"></span><button id="prev"' + (cur.identify === 0 ? " disabled" : "") + '>← Poprzedni</button><button id="next"' + (cur.identify === CASES.length - 1 ? " disabled" : "") + ">Następny przypadek →</button></div></div>";
+  $("card").innerHTML = h;
+  $("card").querySelectorAll('input[name=arch]').forEach((i) => (i.onchange = () => { r.arch = i.value; save(); }));
+  $("card").querySelectorAll('input[name=learn]').forEach((i) => (i.onchange = () => { r.learn = i.value; save(); }));
+  if ($("check")) $("check").onclick = () => {
+    if (!r.arch || !r.learn) { $("msg").textContent = "Najpierw odpowiedz na oba pytania."; return; }
+    r.checked = true; r.full = r.arch === c.a && (r.learn === "yes") === c.learn; save(); renderAll();
+  };
+  if ($("retry")) $("retry").onclick = () => { store.id[c.id] = { arch: null, learn: null, checked: false }; save(); renderAll(); };
+  $("prev").onclick = () => go(cur.identify - 1);
+  $("next").onclick = () => go(cur.identify + 1);
+}
+
+/* ============================================================ render: build */
+function renderBuild() {
+  const t = TASKS[cur.build];
+  const r = store.build[t.id] = store.build[t.id] || { c: Object.fromEntries(ALLC.map((k) => [k, false])), checked: false };
+  const c = r.c, cl = classify(c);
+  // evaluation (only shown after check)
+  const needs = t.reqs.map((q) => ({ ...q, ok: NEED[q.need].ok(c) }));
+  const justified = new Set(t.reqs.flatMap((q) => JUSTIFY[q.need]));
+  // memory is satisfied by either model; don't flag the unused one as extra if the other is absent
+  const extras = ALLC.filter((k) => c[k] && !justified.has(k));
+  if (justified.has("evolves") && justified.has("actions") && !t.reqs.some((q) => q.need === "predict")) {
+    // both models allowed for memory; neither counts as extra
+  }
+  const missing = new Set();
+  if (r.checked) needs.forEach((q) => { if (!q.ok) { if (q.need === "memory") { if (!c.state) missing.add("state"); if (!c.evolves && !c.actions) { missing.add("evolves"); missing.add("actions"); } } else JUSTIFY[q.need].forEach((k) => { if (!c[k]) missing.add(k); }); if (q.need === "goals" && !c.goals && !c.utility) missing.add("goals"); } });
+  let h = '<div class="pad"><h1>' + esc(t.title) + '</h1><div class="meta"><span>Zadanie ' + (cur.build + 1) + " z " + TASKS.length + '</span></div><p class="desc">' + esc(t.text) + '</p><p style="margin:10px 0 0;font-weight:600">Agent musi:</p><ul class="reqs">';
+  needs.forEach((q) => {
+    const st = r.checked ? (q.ok ? "ok" : "bad") : "";
+    h += '<li class="' + st + '"><span class="st">' + (r.checked ? (q.ok ? "✓" : "✗") : "•") + "</span><span>" + esc(q.t) + (r.checked && !q.ok ? '<span class="why">' + esc(NEED[q.need].why) + "</span>" : "") + "</span></li>";
+  });
+  h += '</ul></div><div class="step pad"><h3><span class="n">1</span>Złóż agenta<button data-tip="components" aria-label="O elementach"></button></h3><div class="build"><div class="comp">';
+  for (const g of COMPONENTS) {
+    h += "<h4>" + g.group + "</h4>";
+    for (const it of g.items) {
+      const flag = r.checked && c[it.k] && extras.includes(it.k) ? " extra" : r.checked && !c[it.k] && missing.has(it.k) ? " missing" : "";
+      h += '<label class="tog' + flag + '"><input type="checkbox" data-k="' + it.k + '"' + (c[it.k] ? " checked" : "") + '><span class="sw" style="background:var(--c-' + it.kind + ')"></span>' + it.name + "</label>";
+    }
+  }
+  h += '</div><div><div class="diagram">' + drawAgent(c) + '</div><div class="verdict"><span>To jest</span><b>' + esc(cl.name) + "</b></div>";
+  if (cl.warns.length) h += '<ul class="warns">' + cl.warns.map((w) => "<li>" + esc(w) + "</li>").join("") + "</ul>";
+  h += "</div></div>";
+  if (r.checked) {
+    const allOk = needs.every((q) => q.ok), minimal = extras.length === 0 && cl.warns.length === 0;
+    const cls = allOk && minimal ? "ok" : allOk ? "mid" : "bad";
+    h += '<div class="feedback ' + cls + '"><p><b>' + (allOk && minimal ? "✓ Każde wymaganie spełnione najprostszą architekturą." : allOk ? "✓ Każde wymaganie da się spełnić, ale projekt jest bardziej złożony, niż trzeba." : "✗ Niektórych wymagań nie da się jeszcze spełnić (oznaczone ✗ powyżej).") + "</b> Cel: <b>" + esc(t.target) + "</b>.</p>";
+    if (extras.length) h += '<ul class="extras">' + extras.map((k) => "<li><b>" + CNAME[k] + "</b>: tu niepotrzebne – " + esc(k === "goals" && c.utility ? "funkcja użyteczności już wyraża, co agent ma osiągnąć." : EXTRA_WHY[k]) + "</li>").join("") + "</ul>";
+    if (cl.warns.length) h += "<p>Popraw też ostrzeżenia pod diagramem.</p>";
+    h += "</div>";
+  }
+  h += '<div class="actions">';
+  if (!r.checked) h += '<button class="primary" id="check">Sprawdź projekt</button>';
+  else h += '<button id="retry">Edytuj projekt</button><button id="clear">Zacznij od zera</button>';
+  h += '<span style="flex:1"></span><button id="prev"' + (cur.build === 0 ? " disabled" : "") + '>← Poprzedni</button><button id="next"' + (cur.build === TASKS.length - 1 ? " disabled" : "") + ">Następne zadanie →</button></div></div>";
+  $("card").innerHTML = h;
+  $("card").querySelectorAll(".comp input").forEach((i) => (i.onchange = () => { c[i.dataset.k] = i.checked; r.checked = false; save(); renderAll(true); }));
+  if ($("check")) $("check").onclick = () => {
+    const ok = t.reqs.every((q) => NEED[q.need].ok(c));
+    const ex = ALLC.filter((k) => c[k] && !new Set(t.reqs.flatMap((q) => JUSTIFY[q.need])).has(k));
+    r.checked = true; r.full = ok && ex.length === 0 && classify(c).warns.length === 0; save(); renderAll();
+  };
+  if ($("retry")) $("retry").onclick = () => { r.checked = false; save(); renderAll(); };
+  if ($("clear")) $("clear").onclick = () => { store.build[t.id] = null; delete store.build[t.id]; save(); renderAll(); };
+  $("prev").onclick = () => go(cur.build - 1);
+  $("next").onclick = () => go(cur.build + 1);
+}
+
+/* ============================================================ global */
+let HELP = null;
+function renderAll(keepFocus) {
+  const m = mode();
+  $("mIdentify").setAttribute("aria-pressed", m === "identify");
+  $("mBuild").setAttribute("aria-pressed", m === "build");
+  $("modeDesc").textContent = m === "identify" ? "Przeczytaj opis zachowania → nazwij architekturę." : "Spełnij wymagania najprostszym agentem.";
+  const focusK = keepFocus && document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null;
+  renderList(); renderScore();
+  if (m === "identify") renderIdentify(); else renderBuild();
+  if (focusK) { const el = $("card").querySelector('input[data-k="' + focusK + '"]'); if (el) el.focus(); }
+  if (HELP) HELP.wireInfo($("card"));
+}
+function go(i) {
+  const m = mode();
+  cur[m] = Math.max(0, Math.min(items().length - 1, i));
+  try { history.replaceState(null, "", "#" + items()[cur[m]].id); } catch (e) {}
+  renderAll();
+  window.scrollTo({ top: Math.min(window.scrollY, $("card").offsetTop - 10) });
+}
+function setMode(m) { store.mode = m; save(); go(cur[m]); }
+$("mIdentify").onclick = () => setMode("identify");
+$("mBuild").onclick = () => setMode("build");
+$("resetAll").onclick = () => {
+  const b = $("resetAll");
+  if (!b.dataset.armed) {
+    b.dataset.armed = "1"; b.textContent = "Kliknij ponownie, by usunąć wszystkie odpowiedzi"; b.classList.add("primary");
+    b._t = setTimeout(() => { delete b.dataset.armed; b.textContent = "Wyczyść cały postęp"; b.classList.remove("primary"); }, 4000);
+    return;
+  }
+  clearTimeout(b._t); delete b.dataset.armed; b.classList.remove("primary");
+  store = { mode: store.mode, id: {}, build: {} }; save(); cur = { identify: 0, build: 0 };
+  renderAll(); b.textContent = "Postęp wyczyszczony ✓";
+  setTimeout(() => { b.textContent = "Wyczyść cały postęp"; }, 2500);
+};
+
+/* ---------- help kit ---------- */
+function helpKit(opts) {
+  // tips: {id: html}; buttons with data-tip="id" become info buttons
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  function ensureTip(id) {
+    if (document.getElementById("tip-" + id) || !opts.tips[id]) return;
+    const d = document.createElement("div");
+    d.id = "tip-" + id; d.className = "tip"; d.setAttribute("popover", ""); d.setAttribute("role", "note");
+    d.innerHTML = opts.tips[id];
+    host.appendChild(d);
+  }
+  function wireInfo(root) {
+    (root || document).querySelectorAll("[data-tip]:not([data-wired])").forEach((b) => {
+      const id = b.dataset.tip;
+      ensureTip(id);
+      b.dataset.wired = "1";
+      b.classList.add("info"); b.type = "button"; b.textContent = "i";
+      if (!b.getAttribute("aria-label")) b.setAttribute("aria-label", "Więcej informacji");
+      b.setAttribute("aria-expanded", "false");
+      b.addEventListener("click", (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const p = document.getElementById("tip-" + id);
+        if (!p) return;
+        if (typeof p.togglePopover !== "function") { alert(p.textContent); return; }
+        p._anchor = b;
+        p.togglePopover();
+      });
+    });
+  }
+  document.addEventListener("toggle", (e) => {
+    const p = e.target;
+    if (!p.classList || !p.classList.contains("tip")) return;
+    const b = p._anchor;
+    if (b) b.setAttribute("aria-expanded", e.newState === "open" ? "true" : "false");
+    if (e.newState === "open" && b) place(p);
+  }, true);
+  function place(p) {
+    const b = p._anchor; if (!b) return;
+    const r = b.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
+    if (r.bottom < 0 || r.top > innerHeight || !b.isConnected) { p.hidePopover && p.hidePopover(); return; }
+    const left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8);
+    let top = r.bottom + 8;
+    if (top + h > innerHeight - 8) top = Math.max(8, r.top - h - 8);
+    p.style.left = left + "px"; p.style.top = top + "px";
+  }
+  const replace = () => document.querySelectorAll(".tip:popover-open").forEach(place);
+  addEventListener("scroll", replace, { passive: true, capture: true });
+  addEventListener("resize", replace);
+
+  // quick start strip
+  const qk = opts.key + "-quick-hidden";
+  const quick = document.getElementById("quick");
+  let hidden = false;
+  try { hidden = localStorage.getItem(qk) === "1"; } catch (e) {}
+  if (quick) {
+    quick.hidden = hidden;
+    quick.querySelector(".x").onclick = () => { quick.hidden = true; try { localStorage.setItem(qk, "1"); } catch (e) {} };
+    const more = quick.querySelector(".more"); if (more) more.onclick = () => openHelp();
+  }
+  // drawer
+  const dlg = document.getElementById("help");
+  function openHelp(section) {
+    if (!dlg) return;
+    if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
+    if (section) { const d = dlg.querySelector('details[data-s="' + section + '"]'); if (d) { d.open = true; d.scrollIntoView({ block: "start" }); } }
+  }
+  if (dlg) {
+    dlg.querySelector(".close").onclick = () => dlg.close();
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+  }
+  document.querySelectorAll("[data-open-help]").forEach((b) => (b.onclick = () => openHelp(b.dataset.openHelp)));
+  document.addEventListener("keydown", (e) => {
+    if (e.target.closest && e.target.closest("input, textarea, select")) return;
+    if (e.key === "?" ) { e.preventDefault(); dlg && dlg.open ? dlg.close() : openHelp(); }
+  });
+  wireInfo();
+  return { wireInfo, openHelp, firstVisit: !hidden };
+}
+
+const TIPS = {
+  progress: "<p><b>Rozpoznaj</b> liczy przypadki, w których obie odpowiedzi – o architekturze i o uczeniu się – były trafne. <b>Zbuduj</b> liczy projekty spełniające każde wymaganie <b>bez</b> zbędnych elementów.</p><p>Zapisywane tylko w tej przeglądarce.</p>",
+  archs: "<p><b>Prosty odruchowy</b>: bieżąca percepcja → reguła, bez pamięci.</p><p><b>Odruchowy z modelem</b>: utrzymuje stan wewnętrzny (pamięć + model świata), nadal decyduje według reguł.</p><p><b>Oparty na celach</b>: ma jawne cele i przewiduje skutki akcji, by je osiągnąć (przeszukiwanie, planowanie).</p><p><b>Oparty na użyteczności</b>: ocenia stany na skali, godzi kryteria i prawdopodobieństwa.</p><p>Wybierz <b>najprostszy</b>, który wyjaśnia zachowanie.</p>",
+  components: "<p>Zaznaczaj elementy po lewej; diagram rysuje się od nowa. Kolory: <span style='color:var(--c-state)'>niebieski</span> pamięć i modele, <span style='color:var(--c-goal)'>bursztynowy</span> cele, <span style='color:var(--c-utility)'>fioletowy</span> użyteczność, <span style='color:var(--c-learn)'>zielony</span> uczenie się.</p><p>Po <b>Sprawdź projekt</b>: elementy oznaczone na <b>czerwono</b> brakują do spełnienia wymagania; <b>bursztynowe</b> są zbędne.</p>",
+  demo: "<p>O tak. Kliknij gdzie indziej albo naciśnij <kbd>Esc</kbd>, by zamknąć.</p>",
+};
+
+/* ============================================================ init */
+function fromHash() {
+  const h = location.hash.slice(1);
+  const ci = CASES.findIndex((x) => x.id === h), ti = TASKS.findIndex((x) => x.id === h);
+  if (ci >= 0) { store.mode = "identify"; cur.identify = ci; }
+  if (ti >= 0) { store.mode = "build"; cur.build = ti; }
+  return ci >= 0 || ti >= 0;
+}
+addEventListener("hashchange", () => { if (fromHash()) renderAll(); });
+(function init() {
+  fromHash();
+    HELP = helpKit({ key: "wa-pl", tips: TIPS });
+  renderAll();
+})();
+</script>
+</body>
+</html>
