@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAG: od pytania do fragmentów</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fira+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Fira+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f6f5f2; --panel: #ffffff; --ink: #2b2b2b; --muted: #6f6f6f; --line: #dddad3;
+  --accent: #c8102e; --accent-soft: #fbe9ec; --blue: #2a67a0; --blue-soft: #e3eef6;
+  --ok: #3f7a2a; --ok-soft: #e8f2e1; --warn: #a86a00; --warn-soft: #fbf0d9; --chip: #f1efe9;
+  --shadow: 0 1px 2px rgba(0,0,0,.06), 0 2px 8px rgba(0,0,0,.04); --maxw: 1440px;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #1b1c1e; --panel: #242528; --ink: #e9e7e2; --muted: #a3a19b; --line: #3a3b3f;
+  --accent: #ff5a6e; --accent-soft: #3a2328; --blue: #8ec5f2; --blue-soft: #23303b;
+  --ok: #8fcf6f; --ok-soft: #24311e; --warn: #f0b24a; --warn-soft: #3a2f1a; --chip: #2e2f32; --shadow: none; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); color: var(--ink); font-family: "Fira Sans", "Segoe UI", system-ui, sans-serif; font-size: 15px; line-height: 1.5; }
+code, .mono { font-family: "Fira Mono", ui-monospace, monospace; font-size: .92em; }
+header.top { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; padding: 18px 24px 10px; max-width: var(--maxw); margin: 0 auto; padding-right: 190px; }
+header.top h1 { font-size: 24px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+header.top h1 span { color: var(--accent); }
+header.top p { margin: 0; color: var(--muted); font-size: 14px; }
+.notice { max-width: var(--maxw); margin: 0 auto 12px; padding: 0 24px; }
+.notice div { background: var(--warn-soft); border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 8px; padding: 8px 12px; font-size: 14px; }
+main { max-width: var(--maxw); margin: 0 auto; padding: 0 24px 40px; display: grid; grid-template-columns: 300px minmax(0, 1fr) 360px; gap: 18px; align-items: start; }
+@media (max-width: 1240px) { main { grid-template-columns: 280px minmax(0, 1fr); } main > .right { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); } }
+@media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); padding: 0 12px 30px; } header.top { padding: 44px 12px 10px; } .notice { padding: 0 12px; } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
+.panel > h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; font-weight: 600; color: var(--muted); margin: 0; padding: 12px 16px 0; }
+.body { padding: 8px 16px 14px; }
+.stack { display: flex; flex-direction: column; gap: 16px; }
+button { font: inherit; font-size: 14px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 6px 11px; cursor: pointer; min-height: 34px; }
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.small { font-size: 12.5px; color: var(--muted); }
+.seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.seg button { font-size: 13px; padding: 4px 10px; min-height: 30px; border-radius: 16px; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.grp { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; padding: 10px 16px 2px; }
+ul.qs { list-style: none; margin: 0; padding: 2px 8px 6px; }
+ul.qs li button { width: 100%; text-align: left; border: 0; border-radius: 7px; padding: 5px 8px; display: grid; grid-template-columns: 22px 1fr; gap: 2px 6px; background: transparent; min-height: 0; }
+ul.qs li button:hover { background: var(--chip); }
+ul.qs li button[aria-current="true"] { background: var(--accent-soft); }
+ul.qs .n { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
+ul.qs .t { font-size: 13.5px; line-height: 1.35; }
+ul.qs .m { grid-column: 2; display: flex; gap: 3px; flex-wrap: wrap; }
+.mk { font-size: 10.5px; font-weight: 600; border-radius: 4px; padding: 0 4px; line-height: 16px; }
+.mk.y { background: var(--ok-soft); color: var(--ok); } .mk.n { background: var(--accent-soft); color: var(--accent); }
+.mk.u { background: var(--chip); color: var(--muted); }
+.qlist { max-height: 760px; overflow: auto; padding-bottom: 6px; }
+.qhead { padding: 14px 16px 4px; }
+.qhead h2 { font-size: 19px; font-weight: 600; margin: 0 0 4px; line-height: 1.3; }
+.qhead .ev { font-size: 13.5px; color: var(--muted); }
+.qhead .ev mark { background: var(--ok-soft); color: var(--ink); border-radius: 3px; padding: 0 3px; }
+.ctrl { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding: 8px 16px 10px; border-bottom: 1px solid var(--line); }
+.ctrl label { font-size: 13.5px; display: flex; gap: 6px; align-items: center; }
+.ctrl input[type=range] { accent-color: var(--accent); width: 110px; }
+.ctrl input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
+.mdesc { padding: 8px 16px 0; font-size: 13.5px; color: var(--muted); }
+ol.rank { list-style: none; margin: 0; padding: 8px 16px 14px; display: flex; flex-direction: column; gap: 6px; }
+ol.rank li { border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; display: grid; grid-template-columns: 30px 1fr; gap: 2px 10px; }
+ol.rank li.in { border-color: var(--blue); background: var(--blue-soft); }
+ol.rank li.zero { opacity: .55; }
+ol.rank .pos { font-size: 18px; font-weight: 600; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+ol.rank li.in .pos { color: var(--blue); }
+ol.rank .meta { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 12.5px; color: var(--muted); }
+ol.rank .meta .id { font-family: "Fira Mono", monospace; }
+ol.rank .sc { display: flex; align-items: center; gap: 6px; margin-left: auto; font-family: "Fira Mono", monospace; font-size: 13px; color: var(--ink); }
+ol.rank .bar { width: 120px; height: 8px; background: var(--chip); border-radius: 4px; overflow: hidden; }
+ol.rank .bar i { display: block; height: 100%; background: var(--ink); opacity: .6; }
+ol.rank li.in .bar i { background: var(--blue); opacity: 1; }
+ol.rank .txt { grid-column: 2; font-size: 14px; line-height: 1.45; }
+ol.rank .txt mark.ev { background: var(--ok-soft); color: var(--ink); outline: 1.5px solid var(--ok); border-radius: 3px; padding: 0 2px; }
+ol.rank .txt mark.kw { background: var(--warn-soft); color: var(--ink); border-radius: 3px; padding: 0 1px; }
+li.cut { border: 0 !important; background: none !important; padding: 0 !important; display: block !important; }
+li.cut div { border-top: 2px dashed var(--blue); color: var(--blue); font-size: 12.5px; font-weight: 600; padding-top: 2px; text-align: center; }
+.tag { font-size: 11.5px; font-weight: 600; border-radius: 4px; padding: 0 6px; line-height: 18px; }
+.tag.gold { background: var(--ok-soft); color: var(--ok); } .tag.arch { background: var(--warn-soft); color: var(--warn); }
+table.sum { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.sum th, table.sum td { padding: 3px 4px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+table.sum th:first-child, table.sum td:first-child { text-align: left; }
+table.sum th { color: var(--muted); font-weight: 600; font-size: 12px; }
+table.sum tr.cur td { background: var(--accent-soft); }
+pre.prompt { font-family: "Fira Mono", monospace; font-size: 11.5px; line-height: 1.45; background: var(--chip); border-radius: 6px; padding: 8px 10px; white-space: pre-wrap; max-height: 520px; overflow: auto; margin: 6px 0 0; }
+pre.prompt .sys { color: var(--muted); }
+pre.prompt .arch { color: var(--warn); }
+details.help { padding: 0 16px 12px; font-size: 14px; }
+details.help summary { cursor: pointer; padding: 10px 0 4px; font-weight: 600; }
+details.help p, details.help li { margin: 4px 0; }
+footer { max-width: var(--maxw); margin: 0 auto; padding: 0 24px 30px; color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<nav class="lang-bar" aria-label="Language / Język"><a href="./" class="lb-home">⌂ Strona główna</a><span class="lb-sep">·</span><a href="../rag-retrieval.html" hreflang="en" lang="en" data-lang="en">EN</a><span class="lb-sep">|</span><b aria-current="true">PL</b></nav><style>.lang-bar{position:absolute;top:8px;right:14px;z-index:50;display:flex;gap:6px;align-items:center;font:600 12.5px/1 "Fira Sans","Segoe UI",system-ui,sans-serif;background:rgba(255,255,255,.85);color:#2b2b2b;border:1px solid #dddad3;border-radius:999px;padding:5px 11px}.lang-bar a{color:#c8102e;text-decoration:none}.lang-bar a:hover{text-decoration:underline}.lang-bar b{color:#2b2b2b}.lang-bar .lb-sep{color:#9a978f;font-weight:400}.lang-bar .lb-home{font-weight:500}@media (prefers-color-scheme:dark){.lang-bar{background:rgba(36,37,40,.9);color:#e9e7e2;border-color:#3a3b3f}.lang-bar b{color:#e9e7e2}.lang-bar a{color:#ff5a6e}}@media print{.lang-bar{display:none}}</style><script>document.querySelectorAll(".lang-bar [data-lang]").forEach(function(a){a.addEventListener("click",function(){try{localStorage.setItem("agents-lang",a.dataset.lang)}catch(e){}})});</script>
+<header class="top"><h1 id="h1"></h1><p id="lead"></p></header>
+<div class="notice" id="notice" hidden><div id="noticeT"></div></div>
+<main>
+  <aside class="panel qlist" id="qlist"></aside>
+
+  <div class="stack">
+    <section class="panel">
+      <div class="qhead" id="qhead"></div>
+      <div class="ctrl">
+        <div class="seg" id="meth"></div>
+        <label><span id="kLbl"></span> <input type="range" id="k" min="1" max="8" step="1"> <b id="kVal"></b></label>
+        <label><input type="checkbox" id="filt" checked> <span id="fLbl"></span></label>
+      </div>
+      <div class="mdesc" id="mdesc"></div>
+      <ol class="rank" id="rank"></ol>
+    </section>
+    <section class="panel"><details class="help" id="help"></details></section>
+  </div>
+
+  <aside class="stack right">
+    <section class="panel"><h2 id="hPos"></h2><div class="body"><table class="sum" id="pos"></table><p class="small" id="posNote" style="margin:6px 0 0"></p></div></section>
+    <section class="panel"><h2 id="hMet"></h2><div class="body"><table class="sum" id="met"></table><p class="small" id="metNote" style="margin:6px 0 0"></p></div></section>
+    <section class="panel"><h2 id="hPrompt"></h2><div class="body"><p class="small" id="promptNote" style="margin:0"></p><pre class="prompt" id="prompt"></pre></div></section>
+  </aside>
+</main>
+<footer id="foot"></footer>
+
+<script>
+"use strict";
+const LANG = "pl";
+// Dane z eksport_podobienstw.py (kod notatnika z rozwiązaniami): fragmenty, pytania z dowodami, wyniki każdej metody
+const DATA = {"tryb": "atrapa", "K": 3, "system": "Jesteś asystentem sklepu internetowego Kwant. Odpowiadasz na pytania klientów wyłącznie na podstawie ponumerowanych fragmentów bazy wiedzy podanych w wiadomości. Po każdym stwierdzeniu podaj w nawiasach kwadratowych numer fragmentu, z którego pochodzi informacja, np. [2]. Jeśli fragmenty nie zawierają odpowiedzi, napisz: nie wiem. Odpowiadaj krótko, jednym lub dwoma zdaniami.", "metody": ["słowa kluczowe", "e5-small (wielojęzyczny)", "MiniLM-L12 (wielojęzyczny)", "MiniLM-L6 (angielski)"], "modele": {"e5-small (wielojęzyczny)": "intfloat/multilingual-e5-small", "MiniLM-L12 (wielojęzyczny)": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2", "MiniLM-L6 (angielski)": "sentence-transformers/all-MiniLM-L6-v2"}, "fragmenty": [{"id": "regulamin-0", "dok": "regulamin", "tytul": "Regulamin sklepu Kwant", "akt": true, "t": "Sklep internetowy Kwant sprzedaje sprzęt komputerowy klientom indywidualnym i firmom. Zamówienia przyjmujemy przez stronę internetową przez całą dobę, a telefonicznie od poniedziałku do piątku w godzinach 8–18. Zamówienie złożone w dzień roboczy do godziny 14 wysyłamy tego samego dnia. Płatności przyjmujemy przelewem, kartą płatniczą, BLIK-iem oraz za pobraniem."}, {"id": "regulamin-1", "dok": "regulamin", "tytul": "Regulamin sklepu Kwant", "akt": true, "t": "Płatności przyjmujemy przelewem, kartą płatniczą, BLIK-iem oraz za pobraniem. Płatność za pobraniem kosztuje dodatkowo 7 zł. Zamówienie opłacone przelewem tradycyjnym realizujemy po zaksięgowaniu wpłaty. Zamówienia nieopłacone w ciągu 7 dni anulujemy. Dostawa kurierem kosztuje 19 zł. Przy zamówieniu za co najmniej 500 zł (po rabatach) dostawa kurierem jest bezpłatna."}, {"id": "regulamin-2", "dok": "regulamin", "tytul": "Regulamin sklepu Kwant", "akt": true, "t": "Przy zamówieniu za co najmniej 500 zł (po rabatach) dostawa kurierem jest bezpłatna. Dostawa do paczkomatu kosztuje 12 zł. Odbiór osobisty w salonie w Poznaniu przy ulicy Półwiejskiej 12 jest bezpłatny. Sklep nie wysyła zamówień poza granice Polski. Rabat studencki wynosi 8% i obejmuje cały koszyk z wyjątkiem kosztu dostawy. Rabat przysługuje po przesłaniu skanu ważnej legitymacji studenckiej."}, {"id": "regulamin-3", "dok": "regulamin", "tytul": "Regulamin sklepu Kwant", "akt": true, "t": "Rabat przysługuje po przesłaniu skanu ważnej legitymacji studenckiej. Rabatów nie łączy się ze sobą: przy kilku możliwych zniżkach naliczamy najkorzystniejszą dla klienta. Klient może odstąpić od umowy bez podania przyczyny w ciągu 30 dni od dostawy. Zwracany towar musi być kompletny. Koszt odesłania towaru ponosi klient, chyba że towar okazał się wadliwy."}, {"id": "regulamin-4", "dok": "regulamin", "tytul": "Regulamin sklepu Kwant", "akt": true, "t": "Koszt odesłania towaru ponosi klient, chyba że towar okazał się wadliwy. Pieniądze zwracamy w ciągu 5 dni roboczych od otrzymania przesyłki, tą samą metodą, którą klient zapłacił. Reklamacje rozpatrujemy w ciągu 14 dni od otrzymania zgłoszenia. Reklamację można zgłosić przez formularz na stronie albo e-mailem na adres reklamacje@kwant.example."}, {"id": "regulamin-5", "dok": "regulamin", "tytul": "Regulamin sklepu Kwant", "akt": true, "t": "Reklamację można zgłosić przez formularz na stronie albo e-mailem na adres reklamacje@kwant.example. Na czas naprawy laptopa trwającej dłużej niż 10 dni roboczych sklep bezpłatnie wypożycza laptop zastępczy. Dane osobowe klientów przetwarzamy wyłącznie w celu realizacji zamówień. Dane z zamówień przechowujemy przez 5 lat ze względu na przepisy podatkowe."}, {"id": "produkty-0", "dok": "produkty", "tytul": "Karty produktów", "akt": true, "t": "Laptop Orion 14 kosztuje 3899 zł. Produkuje go firma Nordlux. Waży 1,3 kg, bateria wystarcza na około 11 godzin pracy, a gwarancja trwa 24 miesiące. Ma ekran 14 cali o rozdzielczości 2880 × 1800 i 16 GB pamięci RAM. Laptop Orion 16 kosztuje 4599 zł. Produkuje go firma Nordlux. Waży 1,9 kg, bateria wystarcza na około 8 godzin pracy, a gwarancja trwa 24 miesiące."}, {"id": "produkty-1", "dok": "produkty", "tytul": "Karty produktów", "akt": true, "t": "Waży 1,9 kg, bateria wystarcza na około 8 godzin pracy, a gwarancja trwa 24 miesiące. Ma 32 GB pamięci RAM i kartę graficzną do obróbki wideo. Monitor Vega 27 kosztuje 1249 zł. Produkuje go firma Astrel. Ma przekątną 27 cali, matrycę IPS i częstotliwość odświeżania 144 Hz. Gwarancja na monitor trwa 36 miesięcy. Klawiatura K3 kosztuje 189 zł."}, {"id": "produkty-2", "dok": "produkty", "tytul": "Karty produktów", "akt": true, "t": "Klawiatura K3 kosztuje 189 zł. To klawiatura mechaniczna z układem polskim programisty i podświetleniem. Gwarancja trwa 24 miesiące. Mysz M2 kosztuje 79 zł. Jest bezprzewodowa, ma 3 przyciski i działa na jednej baterii AA do 9 miesięcy. Gwarancja trwa 12 miesięcy. Słuchawki Lyra kosztują 349 zł. Produkuje je firma Sonora."}, {"id": "produkty-3", "dok": "produkty", "tytul": "Karty produktów", "akt": true, "t": "Produkuje je firma Sonora. Są bezprzewodowe, mają aktywną redukcję hałasu i działają do 30 godzin na jednym ładowaniu. Gwarancja trwa 24 miesiące. Drukarka Pixa 2 kosztuje 659 zł. Produkuje ją firma Astrel. Drukuje laserowo w czerni do 20 stron na minutę i obsługuje druk dwustronny. Gwarancja trwa 24 miesiące. Pendrive Flux 64 kosztuje 49 zł. Ma pojemność 64 GB i złącze USB-C."}, {"id": "produkty-4", "dok": "produkty", "tytul": "Karty produktów", "akt": true, "t": "Ma pojemność 64 GB i złącze USB-C. Gwarancja na pendrive trwa 60 miesięcy."}, {"id": "producenci-0", "dok": "producenci", "tytul": "Producenci", "akt": true, "t": "Nordlux to producent laptopów z siedzibą w Gdańsku, założony w 1998 roku. Firma zatrudnia 412 osób i ma własny serwis w Gdyni. Astrel to producent monitorów i drukarek z siedzibą we Wrocławiu, założony w 2011 roku. Astrel jako jedyny z naszych dostawców odbiera zużyte tonery do recyklingu. Sonora to producent sprzętu audio z siedzibą w Krakowie."}, {"id": "producenci-1", "dok": "producenci", "tytul": "Producenci", "akt": true, "t": "Sonora to producent sprzętu audio z siedzibą w Krakowie. Firma powstała w 2016 roku jako start-up studentów akustyki."}, {"id": "pomoc-0", "dok": "pomoc", "tytul": "Pomoc techniczna", "akt": true, "t": "Aby przywrócić laptop Orion do ustawień fabrycznych, wyłącz go, a następnie przytrzymaj klawisz F11 podczas włączania. Na ekranie odzyskiwania wybierz opcję „Przywróć system”. Operacja trwa około 40 minut i usuwa wszystkie pliki użytkownika. Jeśli laptop Orion nie ładuje się, sprawdź, czy dioda przy gnieździe zasilania świeci na pomarańczowo."}, {"id": "pomoc-1", "dok": "pomoc", "tytul": "Pomoc techniczna", "akt": true, "t": "Jeśli laptop Orion nie ładuje się, sprawdź, czy dioda przy gnieździe zasilania świeci na pomarańczowo. Brak światła diody oznacza zwykle uszkodzony zasilacz, który wymieniamy w ramach gwarancji. Słuchawki Lyra łączy się z telefonem przez Bluetooth. Przytrzymaj przycisk zasilania przez 5 sekund, aż dioda zacznie migać na niebiesko, a następnie wybierz „Lyra” na liście urządzeń w telefonie."}, {"id": "pomoc-2", "dok": "pomoc", "tytul": "Pomoc techniczna", "akt": true, "t": "Przytrzymaj przycisk zasilania przez 5 sekund, aż dioda zacznie migać na niebiesko, a następnie wybierz „Lyra” na liście urządzeń w telefonie. Słuchawki pamiętają do 8 sparowanych urządzeń. Aby zresetować słuchawki Lyra, przytrzymaj jednocześnie oba przyciski głośności przez 10 sekund. Reset usuwa listę sparowanych urządzeń. Drukarka Pixa 2 używa tonera PX-20, który wystarcza na około 2500 stron."}, {"id": "pomoc-3", "dok": "pomoc", "tytul": "Pomoc techniczna", "akt": true, "t": "Drukarka Pixa 2 używa tonera PX-20, który wystarcza na około 2500 stron. Gdy drukarka pokazuje błąd E4, w podajniku zablokował się papier. Otwórz wtedy tylną klapę i delikatnie wyciągnij kartkę. Monitor Vega 27 osiąga częstotliwość 144 Hz tylko po podłączeniu kablem DisplayPort. Przez złącze HDMI monitor działa z częstotliwością do 60 Hz."}, {"id": "pomoc-4", "dok": "pomoc", "tytul": "Pomoc techniczna", "akt": true, "t": "Przez złącze HDMI monitor działa z częstotliwością do 60 Hz. Klawiatura K3 pozwala zmienić kolor podświetlenia skrótem Fn + strzałka w prawo. Wyłączenie podświetlenia wydłuża pracę na baterii do 3 tygodni."}, {"id": "lojalnosc-0", "dok": "lojalnosc", "tytul": "Program lojalnościowy Kwant Plus", "akt": true, "t": "Kwant Plus to bezpłatny program lojalnościowy sklepu. Za każde wydane 10 zł klient otrzymuje 1 punkt. Punkty przyznajemy po upływie terminu na odstąpienie od umowy. 100 punktów można wymienić na bon o wartości 15 zł. Bony można łączyć z rabatem studenckim. Punkty wygasają po 24 miesiącach od ich przyznania."}, {"id": "lojalnosc-1", "dok": "lojalnosc", "tytul": "Program lojalnościowy Kwant Plus", "akt": true, "t": "Punkty wygasają po 24 miesiącach od ich przyznania. Członkowie programu z co najmniej 1000 punktów otrzymują status Kwant Plus Gold, który daje bezpłatną dostawę kurierem przy każdym zamówieniu."}, {"id": "archiwum-0", "dok": "archiwum", "tytul": "Regulamin promocji jesiennej 2025 (archiwalny)", "akt": false, "t": "Regulamin promocji obowiązywał od 1 września do 30 listopada 2025 roku. W okresie promocji rabat studencki wynosił 5%. Dostawa kurierem kosztowała 15 zł, a przy zamówieniu za co najmniej 300 zł była bezpłatna. W czasie promocji klient mógł odstąpić od umowy w ciągu 14 dni od dostawy."}], "pytania": [{"zestaw": "dev", "q": "Jaki jest rabat dla studentów?", "dowod": "Rabat studencki wynosi 8%", "trafne": [2], "s": {"słowa kluczowe": [0, 1, 2, 2, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1], "e5-small (wielojęzyczny)": [0.2363, 0.2513, 0.322, 0.3144, 0.223, 0.2604, 0.2722, 0.2983, 0.3228, 0.2286, 0.2088, 0.2061, 0.2989, 0.2144, 0.2418, 0.2619, 0.1917, 0.1912, 0.2606, 0.2046, 0.2903], "MiniLM-L12 (wielojęzyczny)": [0.1642, 0.185, 0.3405, 0.2714, 0.1699, 0.196, 0.2155, 0.1996, 0.2034, 0.2106, 0.0761, 0.259, 0.3578, 0.1986, 0.2183, 0.1857, 0.1729, 0.1579, 0.2278, 0.1496, 0.2934], "MiniLM-L6 (angielski)": [0.1621, 0.1943, 0.3133, 0.2822, 0.1756, 0.1636, 0.1896, 0.2254, 0.2413, 0.2617, 0.2251, 0.196, 0.2979, 0.1918, 0.2058, 0.2504, 0.2273, 0.2091, 0.1876, 0.1487, 0.2744]}}, {"zestaw": "dev", "q": "Ile kosztuje wysyłka kurierem?", "dowod": "Dostawa kurierem kosztuje 19 zł", "trafne": [1], "s": {"słowa kluczowe": [0, 2, 2, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1], "e5-small (wielojęzyczny)": [0.1965, 0.3337, 0.3562, 0.2449, 0.1808, 0.2189, 0.2986, 0.3018, 0.3151, 0.2185, 0.1028, 0.2062, 0.1691, 0.1933, 0.1658, 0.161, 0.232, 0.2251, 0.197, 0.2985, 0.2895], "MiniLM-L12 (wielojęzyczny)": [0.2433, 0.2991, 0.329, 0.2518, 0.2481, 0.2083, 0.2639, 0.2729, 0.3004, 0.2587, 0.0611, 0.115, 0.1001, 0.1731, 0.1992, 0.192, 0.1708, 0.131, 0.2953, 0.2961, 0.2326], "MiniLM-L6 (angielski)": [0.2654, 0.3482, 0.2846, 0.2256, 0.2468, 0.2532, 0.2693, 0.2782, 0.2559, 0.2463, 0.1068, 0.2244, 0.1081, 0.2043, 0.261, 0.2506, 0.214, 0.2212, 0.2864, 0.2503, 0.2583]}}, {"zestaw": "dev", "q": "Kto produkuje laptopy Orion?", "dowod": "Produkuje go firma Nordlux", "trafne": [6], "s": {"słowa kluczowe": [0, 0, 0, 0, 0, 0, 2, 1, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.2213, 0.1878, 0.2074, 0.2562, 0.2392, 0.2966, 0.3928, 0.2763, 0.3063, 0.3372, 0.1496, 0.2741, 0.2532, 0.2797, 0.2322, 0.2002, 0.2032, 0.136, 0.2195, 0.2046, 0.2711], "MiniLM-L12 (wielojęzyczny)": [0.2146, 0.2343, 0.2419, 0.1788, 0.1867, 0.3112, 0.3569, 0.2661, 0.2421, 0.3403, 0.1201, 0.293, 0.2261, 0.2805, 0.2265, 0.1762, 0.2679, 0.1954, 0.2221, 0.2178, 0.2614], "MiniLM-L6 (angielski)": [0.2346, 0.2149, 0.2085, 0.2205, 0.1882, 0.2848, 0.3929, 0.2803, 0.222, 0.3083, 0.128, 0.2193, 0.1795, 0.3144, 0.3061, 0.2172, 0.2864, 0.1943, 0.2218, 0.1915, 0.266]}}, {"zestaw": "dev", "q": "Jak sparować słuchawki z telefonem?", "dowod": "Przytrzymaj przycisk zasilania przez 5 sekund", "trafne": [14, 15], "s": {"słowa kluczowe": [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 2, 1, 0, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.2675, 0.182, 0.1831, 0.2172, 0.1967, 0.1466, 0.1544, 0.215, 0.2168, 0.1938, 0.1486, 0.1862, 0.1462, 0.233, 0.3441, 0.4237, 0.1577, 0.1087, 0.1612, 0.2001, 0.1697], "MiniLM-L12 (wielojęzyczny)": [0.2092, 0.1398, 0.1843, 0.1682, 0.2022, 0.1887, 0.2016, 0.2582, 0.2702, 0.2022, 0.1578, 0.1796, 0.1252, 0.1524, 0.3005, 0.3686, 0.2701, 0.164, 0.1604, 0.1486, 0.1414], "MiniLM-L6 (angielski)": [0.2433, 0.2484, 0.2326, 0.2699, 0.2037, 0.215, 0.2169, 0.249, 0.2718, 0.2254, 0.1655, 0.2578, 0.1879, 0.1744, 0.3264, 0.3832, 0.2062, 0.207, 0.2256, 0.217, 0.2038]}}, {"zestaw": "dev", "q": "Ile waży Orion 16?", "dowod": "Waży 1,9 kg", "trafne": [6, 7], "s": {"słowa kluczowe": [0, 0, 0, 0, 0, 0, 2, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.1075, 0.1204, 0.1684, 0.1995, 0.1362, 0.1755, 0.2777, 0.159, 0.1054, 0.0844, 0.057, 0.1452, 0.158, 0.1915, 0.169, 0.139, 0.1166, 0.0806, 0.1774, 0.2013, 0.1217], "MiniLM-L12 (wielojęzyczny)": [0.1421, 0.1406, 0.2046, 0.1817, 0.1677, 0.1963, 0.285, 0.1585, 0.0939, 0.1518, 0.128, 0.1165, 0.0919, 0.1806, 0.1705, 0.1375, 0.1932, 0.0849, 0.1644, 0.1654, 0.1407], "MiniLM-L6 (angielski)": [0.1705, 0.1289, 0.1562, 0.1506, 0.1452, 0.193, 0.3146, 0.1983, 0.1515, 0.1109, 0.0735, 0.1265, 0.1464, 0.2852, 0.2206, 0.1445, 0.1598, 0.1237, 0.187, 0.0651, 0.1126]}}, {"zestaw": "dev", "q": "Czy wysyłacie paczki do Niemiec?", "dowod": "Sklep nie wysyła zamówień poza granice Polski", "trafne": [2], "s": {"słowa kluczowe": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.2961, 0.2467, 0.3029, 0.2827, 0.3254, 0.2811, 0.2432, 0.2873, 0.2786, 0.2616, 0.1497, 0.2584, 0.139, 0.3449, 0.3664, 0.2927, 0.2893, 0.3095, 0.3077, 0.3058, 0.2647], "MiniLM-L12 (wielojęzyczny)": [0.2722, 0.2205, 0.3353, 0.2828, 0.2451, 0.2245, 0.232, 0.2696, 0.2034, 0.2051, 0.1502, 0.1808, 0.1997, 0.2878, 0.311, 0.3147, 0.3253, 0.2272, 0.2278, 0.1773, 0.3002], "MiniLM-L6 (angielski)": [0.3, 0.2683, 0.2868, 0.2083, 0.1551, 0.2122, 0.184, 0.1772, 0.176, 0.157, 0.0359, 0.1683, 0.118, 0.2623, 0.2891, 0.2438, 0.2393, 0.2862, 0.1969, 0.2256, 0.2644]}}, {"zestaw": "eval", "q": "W jakich godzinach mogę złożyć zamówienie przez telefon?", "dowod": "telefonicznie od poniedziałku do piątku w godzinach 8–18", "trafne": [0], "s": {"słowa kluczowe": [3, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0], "e5-small (wielojęzyczny)": [0.5256, 0.3849, 0.3492, 0.3558, 0.3661, 0.4537, 0.2818, 0.3646, 0.2985, 0.3209, 0.219, 0.317, 0.2788, 0.3418, 0.4528, 0.3643, 0.3395, 0.3668, 0.3819, 0.3677, 0.303], "MiniLM-L12 (wielojęzyczny)": [0.4339, 0.3012, 0.3039, 0.2671, 0.2331, 0.2939, 0.2552, 0.3011, 0.2586, 0.2442, 0.1318, 0.3349, 0.2052, 0.315, 0.3919, 0.3465, 0.3227, 0.2813, 0.3098, 0.2995, 0.268], "MiniLM-L6 (angielski)": [0.5532, 0.4273, 0.4062, 0.3618, 0.3048, 0.3897, 0.2759, 0.2662, 0.2643, 0.2395, 0.0776, 0.3023, 0.2604, 0.341, 0.4206, 0.3788, 0.2104, 0.2892, 0.3192, 0.3672, 0.3574]}}, {"zestaw": "eval", "q": "Do której godziny muszę zamówić, żeby paczka wyszła jeszcze dziś?", "dowod": "do godziny 14 wysyłamy tego samego dnia", "trafne": [0], "s": {"słowa kluczowe": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.4043, 0.3265, 0.3539, 0.329, 0.3537, 0.3828, 0.4016, 0.387, 0.3864, 0.3897, 0.2614, 0.3178, 0.3548, 0.319, 0.3385, 0.2615, 0.3649, 0.4005, 0.4022, 0.4049, 0.3166], "MiniLM-L12 (wielojęzyczny)": [0.3805, 0.3055, 0.34, 0.297, 0.296, 0.3388, 0.3478, 0.3299, 0.3372, 0.3712, 0.2947, 0.3011, 0.2373, 0.3208, 0.3662, 0.3394, 0.2868, 0.2755, 0.2776, 0.2807, 0.2951], "MiniLM-L6 (angielski)": [0.3835, 0.2688, 0.3249, 0.2194, 0.1977, 0.2526, 0.2781, 0.2672, 0.2425, 0.2828, 0.1762, 0.2857, 0.2083, 0.2536, 0.2436, 0.2742, 0.3616, 0.3154, 0.2231, 0.2366, 0.2958]}}, {"zestaw": "eval", "q": "Ile dopłacę, jeśli zapłacę dopiero przy odbiorze paczki?", "dowod": "Płatność za pobraniem kosztuje dodatkowo 7 zł", "trafne": [1], "s": {"słowa kluczowe": [0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 1, 1], "e5-small (wielojęzyczny)": [0.4065, 0.4127, 0.3827, 0.3358, 0.3417, 0.3615, 0.2221, 0.2802, 0.3347, 0.2653, 0.1839, 0.3091, 0.2419, 0.3925, 0.3773, 0.3211, 0.2642, 0.2705, 0.2873, 0.2955, 0.2851], "MiniLM-L12 (wielojęzyczny)": [0.3619, 0.3975, 0.3507, 0.2671, 0.2656, 0.2778, 0.2782, 0.3145, 0.2757, 0.3212, 0.2618, 0.2329, 0.1867, 0.3359, 0.3522, 0.3256, 0.3013, 0.2752, 0.3098, 0.2995, 0.3298], "MiniLM-L6 (angielski)": [0.3751, 0.3425, 0.3261, 0.3234, 0.3084, 0.3213, 0.238, 0.2291, 0.2244, 0.2587, 0.1368, 0.2456, 0.1506, 0.3313, 0.4014, 0.3959, 0.2629, 0.241, 0.2375, 0.2599, 0.3803]}}, {"zestaw": "eval", "q": "Po ilu dniach anulujecie zamówienie, za które nie zapłaciłem?", "dowod": "Zamówienia nieopłacone w ciągu 7 dni anulujemy", "trafne": [1], "s": {"słowa kluczowe": [1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.4029, 0.4665, 0.3741, 0.3613, 0.4389, 0.3722, 0.2109, 0.2362, 0.2451, 0.2123, 0.1503, 0.2517, 0.1236, 0.3063, 0.3394, 0.2426, 0.3196, 0.3339, 0.3306, 0.3414, 0.4247], "MiniLM-L12 (wielojęzyczny)": [0.4185, 0.5201, 0.3906, 0.3231, 0.3521, 0.3652, 0.2982, 0.2696, 0.2194, 0.2674, 0.1907, 0.2544, 0.1697, 0.3584, 0.3988, 0.337, 0.3866, 0.2943, 0.3735, 0.3604, 0.3559], "MiniLM-L6 (angielski)": [0.4672, 0.4867, 0.4499, 0.369, 0.3406, 0.4069, 0.256, 0.2992, 0.2572, 0.2438, 0.1058, 0.2955, 0.2033, 0.4497, 0.4501, 0.3927, 0.3453, 0.2969, 0.2921, 0.3422, 0.3717]}}, {"zestaw": "eval", "q": "Od jakiej kwoty zamówienia kurier jest za darmo?", "dowod": "za co najmniej 500 zł (po rabatach)", "trafne": [1, 2], "s": {"słowa kluczowe": [1, 2, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.3424, 0.4282, 0.3492, 0.3091, 0.3344, 0.298, 0.1754, 0.2073, 0.2375, 0.1543, 0.1646, 0.2516, 0.2199, 0.2457, 0.2554, 0.2153, 0.3015, 0.2741, 0.3559, 0.3863, 0.3407], "MiniLM-L12 (wielojęzyczny)": [0.256, 0.3827, 0.3657, 0.276, 0.2925, 0.3065, 0.2462, 0.2862, 0.2986, 0.2337, 0.1939, 0.2601, 0.212, 0.3056, 0.2769, 0.2511, 0.245, 0.285, 0.3219, 0.3181, 0.353], "MiniLM-L6 (angielski)": [0.3876, 0.4509, 0.4647, 0.3628, 0.355, 0.2998, 0.2533, 0.289, 0.3055, 0.2727, 0.0994, 0.2472, 0.1604, 0.2863, 0.2661, 0.2357, 0.2936, 0.2414, 0.2543, 0.3538, 0.3675]}}, {"zestaw": "eval", "q": "Ile kosztuje wysyłka do paczkomatu?", "dowod": "Dostawa do paczkomatu kosztuje 12 zł", "trafne": [2], "s": {"słowa kluczowe": [0, 1, 2, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.2275, 0.254, 0.3846, 0.2516, 0.195, 0.2407, 0.3158, 0.3433, 0.3409, 0.2556, 0.1412, 0.1993, 0.1849, 0.2586, 0.1873, 0.1722, 0.2945, 0.2398, 0.2236, 0.2566, 0.2496], "MiniLM-L12 (wielojęzyczny)": [0.295, 0.2325, 0.3559, 0.2676, 0.2588, 0.2326, 0.3042, 0.3285, 0.3269, 0.305, 0.0751, 0.1397, 0.1189, 0.2075, 0.2457, 0.2222, 0.1946, 0.1643, 0.2494, 0.193, 0.2359], "MiniLM-L6 (angielski)": [0.3094, 0.3229, 0.3262, 0.2394, 0.2606, 0.2726, 0.2655, 0.3038, 0.2808, 0.2742, 0.1227, 0.2381, 0.1197, 0.2483, 0.2471, 0.2618, 0.2869, 0.3222, 0.2951, 0.2196, 0.2746]}}, {"zestaw": "eval", "q": "W jakim mieście mogę odebrać zamówienie osobiście?", "dowod": "Odbiór osobisty w salonie w Poznaniu", "trafne": [2], "s": {"słowa kluczowe": [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.3731, 0.3293, 0.297, 0.3055, 0.3069, 0.3021, 0.1886, 0.2674, 0.2366, 0.2268, 0.1448, 0.2356, 0.1804, 0.3059, 0.3197, 0.2675, 0.2886, 0.319, 0.317, 0.2659, 0.2881], "MiniLM-L12 (wielojęzyczny)": [0.3387, 0.2482, 0.3057, 0.3061, 0.2958, 0.3004, 0.242, 0.291, 0.2742, 0.3143, 0.2158, 0.2942, 0.225, 0.3455, 0.3664, 0.3647, 0.3586, 0.2618, 0.3542, 0.3214, 0.3357], "MiniLM-L6 (angielski)": [0.3862, 0.3289, 0.3538, 0.339, 0.3274, 0.3628, 0.2685, 0.3326, 0.2726, 0.2232, 0.119, 0.2947, 0.1598, 0.3384, 0.3836, 0.3166, 0.217, 0.2679, 0.2858, 0.269, 0.3283]}}, {"zestaw": "eval", "q": "Ile mam czasu na oddanie towaru bez podawania powodu?", "dowod": "w ciągu 30 dni od dostawy", "trafne": [3], "s": {"słowa kluczowe": [0, 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.3115, 0.2868, 0.295, 0.3974, 0.4085, 0.3994, 0.2087, 0.2656, 0.2801, 0.2881, 0.2533, 0.2456, 0.213, 0.3683, 0.3175, 0.295, 0.3376, 0.3285, 0.4106, 0.3515, 0.2719], "MiniLM-L12 (wielojęzyczny)": [0.3155, 0.3224, 0.3289, 0.4578, 0.4374, 0.3657, 0.194, 0.2803, 0.2555, 0.2535, 0.201, 0.238, 0.2475, 0.3347, 0.2897, 0.3006, 0.3297, 0.3247, 0.3435, 0.2597, 0.3127], "MiniLM-L6 (angielski)": [0.3132, 0.3157, 0.3321, 0.3823, 0.3435, 0.3566, 0.2321, 0.2901, 0.2668, 0.3319, 0.1872, 0.2837, 0.3017, 0.4051, 0.3676, 0.2828, 0.2693, 0.2829, 0.3762, 0.3202, 0.2924]}}, {"zestaw": "eval", "q": "Kiedy dostanę pieniądze po odesłaniu towaru?", "dowod": "Pieniądze zwracamy w ciągu 5 dni roboczych", "trafne": [4], "s": {"słowa kluczowe": [0, 0, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.2703, 0.32, 0.454, 0.447, 0.3757, 0.2296, 0.1987, 0.2078, 0.2095, 0.1829, 0.1344, 0.2452, 0.1882, 0.3262, 0.2954, 0.2858, 0.3114, 0.2979, 0.2945, 0.3394, 0.3312], "MiniLM-L12 (wielojęzyczny)": [0.2783, 0.3362, 0.3559, 0.444, 0.3684, 0.1872, 0.2152, 0.2295, 0.2695, 0.2336, 0.1373, 0.2695, 0.2052, 0.2581, 0.257, 0.2477, 0.2298, 0.2199, 0.3024, 0.3166, 0.3266], "MiniLM-L6 (angielski)": [0.3511, 0.2746, 0.3857, 0.4254, 0.3758, 0.2485, 0.1842, 0.1969, 0.2268, 0.2477, 0.1155, 0.2935, 0.2711, 0.3351, 0.3089, 0.2603, 0.2521, 0.2921, 0.2696, 0.2932, 0.2757]}}, {"zestaw": "eval", "q": "Jak długo czeka się na rozpatrzenie reklamacji?", "dowod": "Reklamacje rozpatrujemy w ciągu 14 dni", "trafne": [4], "s": {"słowa kluczowe": [0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.2793, 0.2363, 0.2452, 0.334, 0.4878, 0.4152, 0.1758, 0.2556, 0.236, 0.2683, 0.2684, 0.1741, 0.1361, 0.3049, 0.3327, 0.2885, 0.3307, 0.3048, 0.2922, 0.2136, 0.258], "MiniLM-L12 (wielojęzyczny)": [0.2801, 0.2594, 0.2783, 0.2923, 0.4674, 0.4378, 0.2661, 0.2888, 0.2228, 0.2844, 0.2255, 0.267, 0.2033, 0.3468, 0.3872, 0.3613, 0.2963, 0.2667, 0.2996, 0.232, 0.2909], "MiniLM-L6 (angielski)": [0.2689, 0.2826, 0.2212, 0.2687, 0.4, 0.3735, 0.147, 0.2022, 0.2348, 0.2491, 0.2056, 0.2009, 0.1974, 0.2419, 0.3154, 0.272, 0.2859, 0.3297, 0.2427, 0.2374, 0.185]}}, {"zestaw": "eval", "q": "Po ilu dniach naprawy dostanę laptop zastępczy?", "dowod": "trwającej dłużej niż 10 dni roboczych", "trafne": [5], "s": {"słowa kluczowe": [0, 0, 0, 0, 0, 3, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.2598, 0.2436, 0.3403, 0.3223, 0.328, 0.397, 0.2823, 0.2465, 0.1692, 0.2236, 0.143, 0.2519, 0.2019, 0.3443, 0.3341, 0.2544, 0.2581, 0.3095, 0.2406, 0.2775, 0.2875], "MiniLM-L12 (wielojęzyczny)": [0.2912, 0.2977, 0.2646, 0.2509, 0.2174, 0.4048, 0.2695, 0.2293, 0.1723, 0.1807, 0.0737, 0.301, 0.145, 0.3069, 0.2936, 0.2561, 0.2575, 0.2842, 0.2404, 0.2883, 0.2807], "MiniLM-L6 (angielski)": [0.3885, 0.3216, 0.3756, 0.3613, 0.2602, 0.3779, 0.3193, 0.298, 0.219, 0.2328, 0.1628, 0.326, 0.2681, 0.4394, 0.3873, 0.2887, 0.3239, 0.2735, 0.3099, 0.2711, 0.3346]}}, {"zestaw": "eval", "q": "Jak długo przechowujecie dane z moich zamówień?", "dowod": "przechowujemy przez 5 lat", "trafne": [5], "s": {"słowa kluczowe": [0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.4053, 0.3761, 0.3536, 0.3233, 0.3334, 0.4955, 0.2752, 0.3571, 0.3466, 0.3266, 0.2291, 0.2729, 0.2422, 0.2926, 0.355, 0.3263, 0.3181, 0.2571, 0.3682, 0.3571, 0.2715], "MiniLM-L12 (wielojęzyczny)": [0.3626, 0.3411, 0.3084, 0.2598, 0.3208, 0.4756, 0.2738, 0.2985, 0.2434, 0.2616, 0.1888, 0.2403, 0.1655, 0.3254, 0.3376, 0.2985, 0.2765, 0.2641, 0.3622, 0.3098, 0.2649], "MiniLM-L6 (angielski)": [0.357, 0.3778, 0.3155, 0.299, 0.3381, 0.4608, 0.288, 0.298, 0.2721, 0.2905, 0.1628, 0.2736, 0.2237, 0.345, 0.3266, 0.2513, 0.2542, 0.2395, 0.2721, 0.2942, 0.2839]}}, {"zestaw": "eval", "q": "Ile kosztuje laptop Orion 14?", "dowod": "Laptop Orion 14 kosztuje 3899 zł", "trafne": [6], "s": {"słowa kluczowe": [0, 1, 1, 0, 0, 1, 3, 1, 1, 1, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.194, 0.2527, 0.2803, 0.2426, 0.2203, 0.3032, 0.4452, 0.3, 0.3189, 0.2538, 0.1186, 0.1984, 0.1711, 0.3139, 0.2199, 0.1586, 0.161, 0.1733, 0.2226, 0.2104, 0.2361], "MiniLM-L12 (wielojęzyczny)": [0.2065, 0.2327, 0.2459, 0.2003, 0.2335, 0.2979, 0.4041, 0.2774, 0.2988, 0.334, 0.0821, 0.1892, 0.116, 0.2659, 0.1913, 0.1202, 0.1999, 0.1144, 0.2325, 0.2213, 0.2437], "MiniLM-L6 (angielski)": [0.2148, 0.2484, 0.2523, 0.2347, 0.215, 0.2332, 0.425, 0.264, 0.2362, 0.2283, 0.0729, 0.1987, 0.1231, 0.358, 0.291, 0.1736, 0.2106, 0.1173, 0.1988, 0.1327, 0.2621]}}, {"zestaw": "eval", "q": "Jaką rozdzielczość ma ekran Oriona 14?", "dowod": "2880 × 1800", "trafne": [6], "s": {"słowa kluczowe": [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.2157, 0.2128, 0.2155, 0.2049, 0.243, 0.2378, 0.3322, 0.2573, 0.2443, 0.2518, 0.2042, 0.2168, 0.2103, 0.2752, 0.247, 0.2069, 0.2537, 0.1602, 0.2809, 0.233, 0.1657], "MiniLM-L12 (wielojęzyczny)": [0.2864, 0.185, 0.2151, 0.182, 0.2158, 0.2917, 0.4317, 0.302, 0.1993, 0.2706, 0.2244, 0.2548, 0.1967, 0.3264, 0.2968, 0.2541, 0.2161, 0.2579, 0.199, 0.1639, 0.2711], "MiniLM-L6 (angielski)": [0.2006, 0.1833, 0.1776, 0.1502, 0.1689, 0.1854, 0.318, 0.2349, 0.1405, 0.1933, 0.1958, 0.2073, 0.1979, 0.2217, 0.1742, 0.1535, 0.1977, 0.1669, 0.1632, 0.1889, 0.1515]}}, {"zestaw": "eval", "q": "Ile pamięci RAM ma laptop z kartą graficzną do obróbki wideo?", "dowod": "Ma 32 GB pamięci RAM", "trafne": [7], "s": {"słowa kluczowe": [1, 1, 0, 0, 0, 1, 3, 5, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.306, 0.2627, 0.3032, 0.2809, 0.2746, 0.3675, 0.3666, 0.4509, 0.2857, 0.2309, 0.1247, 0.2776, 0.2315, 0.3303, 0.3211, 0.3226, 0.2449, 0.226, 0.3606, 0.318, 0.255], "MiniLM-L12 (wielojęzyczny)": [0.2953, 0.2849, 0.2411, 0.1893, 0.2234, 0.3037, 0.3221, 0.3921, 0.244, 0.2502, 0.118, 0.317, 0.2773, 0.3004, 0.2133, 0.2368, 0.227, 0.1948, 0.2595, 0.2653, 0.252], "MiniLM-L6 (angielski)": [0.3006, 0.2995, 0.2525, 0.2154, 0.1914, 0.267, 0.3098, 0.4413, 0.2913, 0.2105, 0.1798, 0.2181, 0.1636, 0.3081, 0.2545, 0.2849, 0.2846, 0.244, 0.234, 0.22, 0.2486]}}, {"zestaw": "eval", "q": "Ile godzin grają słuchawki Lyra po naładowaniu?", "dowod": "do 30 godzin na jednym ładowaniu", "trafne": [9], "s": {"słowa kluczowe": [0, 0, 0, 0, 0, 0, 1, 1, 2, 1, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.3004, 0.1999, 0.2917, 0.349, 0.3246, 0.2152, 0.283, 0.2727, 0.3242, 0.2961, 0.1693, 0.222, 0.2514, 0.2838, 0.3046, 0.3655, 0.2018, 0.2252, 0.3063, 0.3571, 0.23], "MiniLM-L12 (wielojęzyczny)": [0.3182, 0.2568, 0.2978, 0.2702, 0.2438, 0.2451, 0.2811, 0.3055, 0.3387, 0.3047, 0.1878, 0.1887, 0.2334, 0.2459, 0.3377, 0.3588, 0.2824, 0.2264, 0.2327, 0.2487, 0.2116], "MiniLM-L6 (angielski)": [0.2928, 0.273, 0.2925, 0.2932, 0.2265, 0.2604, 0.278, 0.3021, 0.3142, 0.2805, 0.1884, 0.2075, 0.2302, 0.2749, 0.3118, 0.3035, 0.2756, 0.1949, 0.2933, 0.3035, 0.2452]}}, {"zestaw": "eval", "q": "Na jak długo wystarcza bateria w myszce?", "dowod": "jednej baterii AA do 9 miesięcy", "trafne": [8], "s": {"słowa kluczowe": [0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.2025, 0.1964, 0.2411, 0.2671, 0.3392, 0.2561, 0.3384, 0.3306, 0.2146, 0.251, 0.1736, 0.278, 0.247, 0.2696, 0.2806, 0.2618, 0.3256, 0.291, 0.2647, 0.2359, 0.2482], "MiniLM-L12 (wielojęzyczny)": [0.2734, 0.2483, 0.2189, 0.2394, 0.2927, 0.3438, 0.3204, 0.3276, 0.1795, 0.1954, 0.1816, 0.2728, 0.2343, 0.3221, 0.3242, 0.3169, 0.2977, 0.2997, 0.3171, 0.2052, 0.2708], "MiniLM-L6 (angielski)": [0.2471, 0.2026, 0.2449, 0.2101, 0.2481, 0.3225, 0.3135, 0.3315, 0.2066, 0.1813, 0.1644, 0.2378, 0.1811, 0.2782, 0.2644, 0.2665, 0.2514, 0.3106, 0.264, 0.2039, 0.1785]}}, {"zestaw": "eval", "q": "Jaki jest okres gwarancji na pendrive?", "dowod": "Gwarancja na pendrive trwa 60 miesięcy", "trafne": [10], "s": {"słowa kluczowe": [0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.2903, 0.288, 0.2657, 0.2758, 0.3563, 0.4143, 0.2684, 0.305, 0.322, 0.3537, 0.4166, 0.245, 0.2722, 0.2883, 0.3383, 0.3186, 0.2639, 0.1816, 0.2957, 0.2461, 0.2322], "MiniLM-L12 (wielojęzyczny)": [0.1972, 0.2124, 0.1918, 0.2091, 0.2621, 0.2182, 0.388, 0.3668, 0.3032, 0.3212, 0.4102, 0.2137, 0.1762, 0.2959, 0.3061, 0.3038, 0.2762, 0.2004, 0.1899, 0.0995, 0.2469], "MiniLM-L6 (angielski)": [0.1426, 0.124, 0.1581, 0.1955, 0.1939, 0.214, 0.2909, 0.3163, 0.3139, 0.3517, 0.4898, 0.1993, 0.1026, 0.2028, 0.2381, 0.2035, 0.1918, 0.1596, 0.1657, 0.1495, 0.2526]}}, {"zestaw": "eval", "q": "W którym roku powstała firma Sonora?", "dowod": "Firma powstała w 2016 roku", "trafne": [12], "s": {"słowa kluczowe": [0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 0, 3, 4, 0, 0, 0, 0, 0, 0, 0, 1], "e5-small (wielojęzyczny)": [0.2291, 0.1886, 0.2029, 0.3083, 0.3043, 0.2421, 0.2472, 0.252, 0.2347, 0.3289, 0.1573, 0.3185, 0.4626, 0.188, 0.1785, 0.1679, 0.1783, 0.2023, 0.2287, 0.2831, 0.2715], "MiniLM-L12 (wielojęzyczny)": [0.2385, 0.2095, 0.2364, 0.225, 0.2215, 0.2018, 0.2416, 0.188, 0.275, 0.3168, 0.1281, 0.3225, 0.4633, 0.1758, 0.1523, 0.1903, 0.2038, 0.2547, 0.2155, 0.2442, 0.2788], "MiniLM-L6 (angielski)": [0.2602, 0.2501, 0.2867, 0.2349, 0.2066, 0.1746, 0.2883, 0.2792, 0.2685, 0.2815, 0.1312, 0.3126, 0.5164, 0.2547, 0.222, 0.1994, 0.2807, 0.2344, 0.2348, 0.3248, 0.2387]}}, {"zestaw": "eval", "q": "Jak przywrócić ustawienia fabryczne w laptopie?", "dowod": "przytrzymaj klawisz F11", "trafne": [13], "s": {"słowa kluczowe": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.3262, 0.311, 0.3613, 0.363, 0.3695, 0.4071, 0.2704, 0.2986, 0.249, 0.2313, 0.1408, 0.3054, 0.2705, 0.497, 0.3703, 0.2988, 0.2676, 0.3481, 0.3475, 0.3195, 0.3434], "MiniLM-L12 (wielojęzyczny)": [0.3627, 0.3249, 0.3402, 0.32, 0.3184, 0.3323, 0.2309, 0.2735, 0.267, 0.2756, 0.1211, 0.3479, 0.3094, 0.409, 0.2919, 0.2894, 0.2473, 0.3503, 0.345, 0.321, 0.3399], "MiniLM-L6 (angielski)": [0.3236, 0.362, 0.3347, 0.2979, 0.3077, 0.3562, 0.3218, 0.3169, 0.2763, 0.2631, 0.174, 0.2963, 0.2411, 0.4553, 0.3458, 0.275, 0.2756, 0.3282, 0.2668, 0.2583, 0.3171]}}, {"zestaw": "eval", "q": "Co oznacza błąd E4 na drukarce?", "dowod": "w podajniku zablokował się papier", "trafne": [16], "s": {"słowa kluczowe": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.1686, 0.204, 0.2536, 0.238, 0.3131, 0.2637, 0.1877, 0.2188, 0.2205, 0.2411, 0.1815, 0.1822, 0.1407, 0.2336, 0.2983, 0.2429, 0.3221, 0.2416, 0.2461, 0.2243, 0.1902], "MiniLM-L12 (wielojęzyczny)": [0.2433, 0.234, 0.2206, 0.1998, 0.1606, 0.2278, 0.2131, 0.2671, 0.2002, 0.2637, 0.2087, 0.2854, 0.2159, 0.2377, 0.2424, 0.2589, 0.3053, 0.1426, 0.3329, 0.2267, 0.1946], "MiniLM-L6 (angielski)": [0.1989, 0.2237, 0.2493, 0.2, 0.2094, 0.2525, 0.2369, 0.3097, 0.2254, 0.2964, 0.1483, 0.1512, 0.0991, 0.2882, 0.2729, 0.2309, 0.2841, 0.1549, 0.2184, 0.1945, 0.1926]}}, {"zestaw": "eval", "q": "Dlaczego monitor nie wyświetla 144 Hz po podłączeniu przez HDMI?", "dowod": "Przez złącze HDMI monitor działa z częstotliwością do 60 Hz", "trafne": [16, 17], "s": {"słowa kluczowe": [1, 0, 1, 1, 1, 1, 0, 2, 0, 0, 0, 0, 0, 1, 2, 1, 5, 3, 0, 0, 0], "e5-small (wielojęzyczny)": [0.3822, 0.3509, 0.427, 0.4021, 0.3521, 0.4291, 0.2745, 0.3894, 0.334, 0.2886, 0.2734, 0.2421, 0.1874, 0.3595, 0.4152, 0.3566, 0.4728, 0.4922, 0.3465, 0.3179, 0.373], "MiniLM-L12 (wielojęzyczny)": [0.4111, 0.3347, 0.3938, 0.4007, 0.3493, 0.3989, 0.2745, 0.3103, 0.2766, 0.2489, 0.1536, 0.2877, 0.2717, 0.4406, 0.4552, 0.4184, 0.493, 0.4926, 0.3185, 0.3103, 0.4042], "MiniLM-L6 (angielski)": [0.3501, 0.2931, 0.3315, 0.3627, 0.2779, 0.3415, 0.194, 0.297, 0.2544, 0.2756, 0.2012, 0.2239, 0.2086, 0.3585, 0.3404, 0.3179, 0.5294, 0.5234, 0.3158, 0.2445, 0.1999]}}, {"zestaw": "eval", "q": "Ile punktów dostanę za zakupy za 500 zł?", "dowod": "Za każde wydane 10 zł klient otrzymuje 1 punkt", "trafne": [18], "s": {"słowa kluczowe": [0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0], "e5-small (wielojęzyczny)": [0.2337, 0.2978, 0.2981, 0.2222, 0.2173, 0.2549, 0.1829, 0.2033, 0.1463, 0.1482, 0.0861, 0.2794, 0.2255, 0.1573, 0.2132, 0.1707, 0.2832, 0.2399, 0.3521, 0.3739, 0.2423], "MiniLM-L12 (wielojęzyczny)": [0.2166, 0.3848, 0.3033, 0.1774, 0.16, 0.2191, 0.1333, 0.1602, 0.1181, 0.2018, 0.1092, 0.2747, 0.1546, 0.1941, 0.2065, 0.1662, 0.2039, 0.1381, 0.3031, 0.338, 0.2712], "MiniLM-L6 (angielski)": [0.2823, 0.3869, 0.3805, 0.2486, 0.2673, 0.2678, 0.2099, 0.1858, 0.1786, 0.1733, 0.1032, 0.2095, 0.1995, 0.2431, 0.2548, 0.2365, 0.1986, 0.1564, 0.3122, 0.337, 0.3481]}}, {"zestaw": "eval", "q": "Ile jest wart bon za 100 punktów?", "dowod": "100 punktów można wymienić na bon o wartości 15 zł", "trafne": [18], "s": {"słowa kluczowe": [0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 1, 0], "e5-small (wielojęzyczny)": [0.2578, 0.2507, 0.2345, 0.1894, 0.2214, 0.2536, 0.224, 0.2156, 0.2223, 0.1607, 0.1326, 0.2196, 0.1939, 0.1465, 0.193, 0.1656, 0.1648, 0.1554, 0.4131, 0.4129, 0.2061], "MiniLM-L12 (wielojęzyczny)": [0.1265, 0.236, 0.2481, 0.2055, 0.213, 0.1717, 0.1859, 0.1672, 0.1777, 0.1969, 0.1086, 0.1843, 0.1031, 0.1449, 0.1602, 0.1782, 0.1952, 0.0685, 0.327, 0.3206, 0.2231], "MiniLM-L6 (angielski)": [0.198, 0.2152, 0.2534, 0.2, 0.2145, 0.215, 0.2123, 0.2324, 0.2678, 0.2313, 0.1194, 0.1935, 0.231, 0.2417, 0.2256, 0.1881, 0.1623, 0.1188, 0.3989, 0.3197, 0.2026]}}, {"zestaw": "eval", "q": "Ile punktów trzeba zebrać, żeby mieć darmową dostawę przy każdym zamówieniu?", "dowod": "z co najmniej 1000 punktów", "trafne": [19], "s": {"słowa kluczowe": [0, 2, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 5, 2], "e5-small (wielojęzyczny)": [0.4412, 0.3849, 0.4547, 0.4267, 0.3654, 0.3851, 0.2627, 0.3353, 0.328, 0.3289, 0.2265, 0.3262, 0.2726, 0.3426, 0.3545, 0.3124, 0.3231, 0.3566, 0.4628, 0.5305, 0.3094], "MiniLM-L12 (wielojęzyczny)": [0.3547, 0.3367, 0.3702, 0.3182, 0.2525, 0.3065, 0.1966, 0.2513, 0.259, 0.2558, 0.1559, 0.2272, 0.1818, 0.3447, 0.332, 0.3023, 0.2226, 0.2589, 0.3332, 0.517, 0.3559], "MiniLM-L6 (angielski)": [0.5314, 0.4596, 0.4155, 0.4029, 0.37, 0.3707, 0.2633, 0.3289, 0.3271, 0.3175, 0.197, 0.3266, 0.3223, 0.3406, 0.3963, 0.3528, 0.284, 0.3188, 0.3661, 0.4805, 0.3653]}}, {"zestaw": "eval", "q": "Ile kosztuje tablet Zeta 10?", "dowod": null, "trafne": [], "s": {"słowa kluczowe": [0, 1, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.1815, 0.2513, 0.2695, 0.2562, 0.223, 0.2346, 0.2432, 0.2763, 0.3007, 0.2239, 0.1201, 0.1485, 0.1275, 0.1763, 0.1459, 0.1385, 0.1802, 0.1202, 0.2078, 0.2468, 0.207], "MiniLM-L12 (wielojęzyczny)": [0.1629, 0.2181, 0.2365, 0.2214, 0.1989, 0.2264, 0.2871, 0.2729, 0.2939, 0.2762, 0.1398, 0.115, 0.1421, 0.173, 0.1335, 0.1077, 0.2096, 0.1034, 0.1688, 0.159, 0.1822], "MiniLM-L6 (angielski)": [0.242, 0.2547, 0.2369, 0.3127, 0.2808, 0.238, 0.2805, 0.3147, 0.2842, 0.256, 0.1135, 0.2444, 0.1148, 0.236, 0.2498, 0.2293, 0.1797, 0.1746, 0.27, 0.2171, 0.2816]}}, {"zestaw": "eval", "q": "Kto jest prezesem firmy Nordlux?", "dowod": null, "trafne": [], "s": {"słowa kluczowe": [0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.2792, 0.3027, 0.2863, 0.312, 0.3333, 0.3096, 0.3221, 0.2804, 0.3745, 0.3337, 0.2326, 0.2828, 0.236, 0.2517, 0.2547, 0.247, 0.2151, 0.2097, 0.2314, 0.2655, 0.2583], "MiniLM-L12 (wielojęzyczny)": [0.2302, 0.2689, 0.2503, 0.2205, 0.2345, 0.2547, 0.3177, 0.2514, 0.2535, 0.2169, 0.0974, 0.2609, 0.3006, 0.1861, 0.1771, 0.2168, 0.1655, 0.2518, 0.2023, 0.2111, 0.2045], "MiniLM-L6 (angielski)": [0.2373, 0.2532, 0.2718, 0.2584, 0.2967, 0.2519, 0.3555, 0.3056, 0.305, 0.3118, 0.155, 0.3013, 0.2212, 0.2623, 0.284, 0.2969, 0.2081, 0.2389, 0.2848, 0.2882, 0.2316]}}, {"zestaw": "eval", "q": "Jaki jest numer telefonu do sklepu Kwant?", "dowod": null, "trafne": [], "s": {"słowa kluczowe": [1, 1, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0], "e5-small (wielojęzyczny)": [0.3612, 0.2538, 0.2798, 0.2226, 0.2406, 0.2487, 0.1485, 0.2449, 0.2277, 0.1658, 0.1173, 0.1746, 0.1605, 0.2572, 0.3267, 0.3003, 0.2415, 0.1799, 0.252, 0.2438, 0.1966], "MiniLM-L12 (wielojęzyczny)": [0.2555, 0.1927, 0.2776, 0.1193, 0.1748, 0.2161, 0.2028, 0.2683, 0.2311, 0.2033, 0.1916, 0.1926, 0.2381, 0.2154, 0.2304, 0.2857, 0.2206, 0.1793, 0.2535, 0.183, 0.1754], "MiniLM-L6 (angielski)": [0.2972, 0.2317, 0.32, 0.1918, 0.1544, 0.2158, 0.2163, 0.2061, 0.2334, 0.201, 0.1392, 0.161, 0.1869, 0.2249, 0.2096, 0.2707, 0.2147, 0.2639, 0.2161, 0.2104, 0.2371]}}, {"zestaw": "eval", "q": "Ile kosztuje toner PX-20?", "dowod": null, "trafne": [], "s": {"słowa kluczowe": [0, 1, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "e5-small (wielojęzyczny)": [0.1636, 0.2591, 0.2971, 0.3131, 0.1986, 0.2062, 0.2757, 0.291, 0.3046, 0.2267, 0.1365, 0.1822, 0.1985, 0.195, 0.1429, 0.176, 0.2116, 0.1537, 0.2223, 0.267, 0.2421], "MiniLM-L12 (wielojęzyczny)": [0.1591, 0.2794, 0.282, 0.255, 0.2172, 0.2142, 0.2183, 0.2463, 0.2926, 0.2634, 0.0451, 0.132, 0.1704, 0.1061, 0.1458, 0.1348, 0.2289, 0.153, 0.1843, 0.1628, 0.1989], "MiniLM-L6 (angielski)": [0.2082, 0.326, 0.2587, 0.2749, 0.2458, 0.2463, 0.269, 0.3227, 0.2969, 0.2919, 0.1442, 0.2602, 0.1407, 0.2232, 0.2787, 0.308, 0.211, 0.2, 0.2423, 0.1624, 0.2762]}}]};
+
+const T = {
+  pl: {
+    h1: 'RAG: <span>od pytania do fragmentów</span>',
+    lead: "Zadanie 10 · sklep Kwant · które fragmenty bazy wiedzy trafią do promptu i dlaczego",
+    notice: 'Tryb atrapy. Przy budowie tej strony modele embeddingów (e5, MiniLM) nie były dostępne, więc podobieństwa dla nich policzono <b>zastępczym wektorem</b> (haszowane trójki znaków, jak w teście notatnika bez sieci). Rankingi i liczby dla e5 i MiniLM <b>nie są wynikami prawdziwych modeli</b>. Wyszukiwanie słowami kluczowymi, fragmenty, dowody i prompt są prawdziwe. Strona zostanie przebudowana po przebiegu notatnika w Colabie.',
+    grp: { dev: "Pytania rozwojowe", eval: "Zestaw ewaluacyjny" },
+    unk: "brak w bazie",
+    evid: "Dowód (zdanie, które musi być we fragmencie):", noEvid: "Tej informacji nie ma w bazie – dobry agent powinien odpowiedzieć „nie wiem”.",
+    kLbl: "K =", fLbl: "tylko dokumenty aktualne (filtr metadanych)",
+    mdesc: { kw: "Wynik = liczba wspólnych słów (co najmniej 3 litery) pytania i fragmentu. Fragmenty z wynikiem 0 nie są zwracane. Wspólne słowa są podświetlone.",
+             emb: id => `Wynik = podobieństwo kosinusowe wektora pytania i wektora fragmentu (model <code>${id}</code>).` },
+    inPrompt: k => `↑ te ${k} trafiają do promptu`, gold: "dowód", arch: "archiwalny",
+    notFound: "nie zwrócony (0 wspólnych słów)",
+    zeroBtn: (n, open) => `${open ? "▾ Ukryj" : "▸ Pokaż"} fragmenty bez wspólnych słów (${n}) – wyszukiwarka ich nie zwraca`,
+    restBtn: (n, open) => `${open ? "▾ Ukryj" : "▸ Pokaż"} pozostałe fragmenty (${n})`,
+    hPos: "Pozycja fragmentu z dowodem", posHead: ["metoda", "pozycja", `w top-K`],
+    posNote: "Liczone na tych samych fragmentach co ranking (z filtrem lub bez); – = nie ma go w pierwszych 10.",
+    hMet: "Ocena wyszukiwania (25 pytań z odpowiedzią)", metHead: ["metoda", "R@1", "R@3", "R@5", "MRR"],
+    metNote: "R@k – odsetek pytań, dla których fragment z dowodem jest w pierwszych k; MRR – średnia z 1/pozycja (do 10). Jak w notatniku: zestaw ewaluacyjny, fragmenty aktualne.",
+    hPrompt: "Prompt wysyłany do modelu", promptNote: "Dokładnie w formacie funkcji odpowiedz_rag (Zadanie 3); nad nim instrukcja systemowa.",
+    pFrag: "Fragmenty bazy wiedzy:", pQ: "Pytanie:",
+    help: `<summary>Jak czytać tę wizualizację?</summary>
+<p>RAG to trzy kroki: <b>wyszukaj</b> fragmenty bazy wiedzy podobne do pytania, <b>doklej</b> K najlepszych do promptu, <b>wygeneruj</b> odpowiedź z cytowaniem numerów fragmentów. Ta strona pokazuje dwa pierwsze kroki – od nich zależy, czy model w ogóle ma szansę odpowiedzieć poprawnie.</p>
+<ul><li>Zielona ramka to <b>dowód</b> – zdanie z odpowiedzią. Jeśli fragment z dowodem jest poniżej niebieskiej linii, model go nie zobaczy.</li>
+<li>Porównaj słowa kluczowe i embeddingi na parafrazach („przy odbiorze paczki” zamiast „za pobraniem”) i odmianie słów („myszce” zamiast „mysz”).</li>
+<li>Wyłącz filtr aktualności przy pytaniach o rabat i dostawę: do rankingu wraca archiwalny regulamin promocji ze sprzecznymi liczbami. Podobieństwo nie wie, który tekst jest aktualny – to zadanie metadanych.</li>
+<li>Zwiększ K: dowód częściej trafia do promptu, ale prompt rośnie i zawiera więcej niepotrzebnego tekstu.</li></ul>`,
+    foot: "Agenci AI w praktyce: od GOFAI do LLM · Zadanie 10 – RAG · wizualizacja do notatnika <code>rag.ipynb</code> · fragmenty 400 znaków, zakładka 1 zdanie"
+  },
+  en: {
+    h1: 'RAG: <span>from a question to fragments</span>',
+    lead: "Assignment 10 · Kwant shop · which knowledge-base fragments get into the prompt, and why",
+    notice: 'Mock mode. When this page was built the embedding models (e5, MiniLM) were not available, so their similarities were computed with a <b>substitute vector</b> (hashed character trigrams, as in the notebook’s offline test). The rankings and numbers for e5 and MiniLM <b>are not results of the real models</b>. Keyword search, fragments, evidence and the prompt are real. The page will be rebuilt after the notebook has been run in Colab.',
+    grp: { dev: "Development questions", eval: "Evaluation set" },
+    unk: "not in base",
+    evid: "Evidence (the sentence that must be in the fragment):", noEvid: "This information is not in the base – a good agent should answer “I don't know”.",
+    kLbl: "K =", fLbl: "current documents only (metadata filter)",
+    mdesc: { kw: "Score = number of words (at least 3 letters) shared by the question and the fragment. Fragments with score 0 are not returned. Shared words are highlighted.",
+             emb: id => `Score = cosine similarity of the question vector and the fragment vector (model <code>${id}</code>).` },
+    inPrompt: k => `↑ these ${k} go into the prompt`, gold: "evidence", arch: "archived",
+    notFound: "not returned (0 shared words)",
+    zeroBtn: (n, open) => `${open ? "▾ Hide" : "▸ Show"} fragments with no shared words (${n}) – the search does not return them`,
+    restBtn: (n, open) => `${open ? "▾ Hide" : "▸ Show"} the remaining fragments (${n})`,
+    hPos: "Rank of the evidence fragment", posHead: ["method", "rank", "in top-K"],
+    posNote: "Computed on the same fragments as the ranking (with or without the filter); – = not in the first 10.",
+    hMet: "Retrieval evaluation (25 answerable questions)", metHead: ["method", "R@1", "R@3", "R@5", "MRR"],
+    metNote: "R@k – share of questions whose evidence fragment is in the first k; MRR – mean of 1/rank (up to 10). As in the notebook: evaluation set, current fragments.",
+    hPrompt: "Prompt sent to the model", promptNote: "Exactly in the format of the rag_answer function (task 3); the system instruction above it.",
+    pFrag: "Knowledge base fragments:", pQ: "Question:",
+    help: `<summary>How to read this visualisation</summary>
+<p>RAG has three steps: <b>retrieve</b> knowledge-base fragments similar to the question, <b>add</b> the K best to the prompt, <b>generate</b> an answer citing fragment numbers. This page shows the first two steps – they decide whether the model has any chance of answering correctly.</p>
+<ul><li>The green frame is the <b>evidence</b> – the sentence with the answer. If the evidence fragment is below the blue line, the model will not see it.</li>
+<li>Compare keywords and embeddings on paraphrases (“when the parcel arrives” instead of “cash on delivery”).</li>
+<li>Switch the currency filter off for the questions about the discount and delivery: the archived promotion rules with conflicting numbers come back into the ranking. Similarity does not know which text is current – that is the job of metadata.</li>
+<li>Increase K: the evidence gets into the prompt more often, but the prompt grows and contains more irrelevant text.</li></ul>`,
+    foot: "AI agents in practice: from GOFAI to LLMs · Assignment 10 – RAG · visualisation for the notebook <code>rag.ipynb</code> · 400-character fragments, 1-sentence overlap"
+  }
+}[LANG];
+
+const $ = id => document.getElementById(id);
+const nf = (x, d = 0) => Number(x).toLocaleString(LANG === "pl" ? "pl-PL" : "en-GB", { minimumFractionDigits: d, maximumFractionDigits: d });
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const F = DATA.fragmenty, Q = DATA.pytania, M = DATA.metody, KW = M[0];
+const st = { zero: false, q: 0, m: DATA.tryb === "atrapa" ? 0 : 1, k: DATA.K, filt: true };   // w trybie atrapy zaczynamy od prawdziwej metody (słowa kluczowe)
+const short = m => m.replace(/\s*\(.*\)$/, "");
+
+// słowa jak funkcja slowa()/words() w notatniku: \w{3,} po zmianie na małe litery (z polskimi znakami)
+const WORD = /[\p{L}\p{N}_]{3,}/gu;
+const words = t => new Set((t.toLowerCase().match(WORD) || []));
+
+// ranking jak w notatniku: sortowanie stabilne malejąco; słowa kluczowe – tylko wyniki > 0
+function ranking(qi, m, filt) {
+  const s = Q[qi].s[m];
+  let idx = F.map((_, i) => i).filter(i => !filt || F[i].akt);
+  if (m === KW) idx = idx.filter(i => s[i] > 0);
+  return idx.sort((a, b) => s[b] - s[a] || a - b);
+}
+function goldRank(qi, m, filt) {
+  const r = ranking(qi, m, filt).slice(0, 10);
+  const p = r.findIndex(i => Q[qi].trafne.includes(i));
+  return p < 0 ? null : p + 1;
+}
+const norm = t => t.toLowerCase().split(/\s+/).join(" ");
+
+function highlight(text, qi) {
+  // dowód (dopasowanie bez wielkości liter i z normalizacją spacji) + w trybie słów kluczowych wspólne słowa
+  const q = Q[qi];
+  let html = "", pos = 0;
+  const spans = [];
+  if (q.dowod) {
+    const n = norm(q.dowod), lower = text.toLowerCase();
+    // tekst fragmentu ma pojedyncze spacje (podział w notatniku łączy zdania spacją), więc wystarczy indexOf
+    const at = lower.indexOf(n);
+    if (at >= 0) spans.push([at, at + n.length, "ev"]);
+  }
+  if (st.m === 0) {
+    const qw = words(q.q); let m; WORD.lastIndex = 0;
+    const re = new RegExp(WORD.source, "gu");
+    while ((m = re.exec(text))) if (qw.has(m[0].toLowerCase())) spans.push([m.index, m.index + m[0].length, "kw"]);
+  }
+  spans.sort((a, b) => a[0] - b[0] || (a[2] === "ev" ? -1 : 1));
+  // znaczniki „kw” wewnątrz dowodu rysujemy w środku znacznika „ev”
+  const ev = spans.find(s => s[2] === "ev"), kws = spans.filter(s => s[2] === "kw");
+  const mk = (a, b) => { let h = "", p = a; for (const [x, y] of kws) { if (x < a || y > b) continue; h += esc(text.slice(p, x)) + `<mark class="kw">${esc(text.slice(x, y))}</mark>`; p = y; } return h + esc(text.slice(p, b)); };
+  if (ev) html = mk(0, ev[0]) + `<mark class="ev">${mk(ev[0], ev[1])}</mark>` + mk(ev[1], text.length);
+  else html = mk(0, text.length);
+  return html;
+}
+
+function renderList() {
+  const box = $("qlist"); box.innerHTML = "";
+  for (const z of ["dev", "eval"]) {
+    box.insertAdjacentHTML("beforeend", `<div class="grp">${T.grp[z]}</div>`);
+    const ul = document.createElement("ul"); ul.className = "qs"; box.appendChild(ul);
+    let n = 0;
+    Q.forEach((q, qi) => {
+      if (q.zestaw !== z) return; n++;
+      const li = document.createElement("li"), b = document.createElement("button");
+      let marks;
+      if (!q.dowod) marks = `<span class="mk u">${T.unk}</span>`;
+      else marks = M.map(m => { const r = goldRank(qi, m, st.filt); const ok = r && r <= st.k; return `<span class="mk ${ok ? "y" : "n"}" title="${esc(m)}: ${r || "–"}">${esc(short(m))} ${ok ? "✓" : "✗"}</span>`; }).join("");
+      b.innerHTML = `<span class="n">${n}</span><span class="t">${esc(q.q)}</span><span class="m">${marks}</span>`;
+      if (qi === st.q) b.setAttribute("aria-current", "true");
+      b.onclick = () => { st.q = qi; render(); };
+      li.appendChild(b); ul.appendChild(li);
+    });
+  }
+}
+
+function renderMain() {
+  const q = Q[st.q], m = M[st.m];
+  $("qhead").innerHTML = `<h2>${esc(q.q)}</h2><div class="ev">${q.dowod ? `${T.evid} <mark>${esc(q.dowod)}</mark>` : T.noEvid}</div>`;
+  [...$("meth").children].forEach((b, i) => b.setAttribute("aria-pressed", i === st.m));
+  $("mdesc").innerHTML = st.m === 0 ? T.mdesc.kw : T.mdesc.emb(esc(DATA.modele[m]));
+  $("kVal").textContent = st.k; $("k").value = st.k; $("filt").checked = st.filt;
+  const r = ranking(st.q, m, st.filt), s = q.s[m];
+  const all = F.map((_, i) => i).filter(i => !st.filt || F[i].akt);
+  const shown = st.m === 0 ? r.concat(all.filter(i => !r.includes(i))) : r;
+  const vals = all.map(i => s[i]), lo = st.m === 0 ? 0 : Math.min(...vals), hi = Math.max(...vals);
+  const ol = $("rank"); ol.innerHTML = "";
+  shown.forEach((i, p) => {
+    const lim = st.m === 0 ? r.length : Math.min(10, r.length);   // słowa kluczowe: ukryj niezwrócone; embeddingi: pokaż pierwsze 10
+    if (p === lim && p < shown.length) {
+      const li = document.createElement("li"); li.className = "cut";
+      const b = document.createElement("button"); b.style.width = "100%";
+      b.textContent = st.m === 0 ? T.zeroBtn(shown.length - lim, st.zero) : T.restBtn(shown.length - lim, st.zero);
+      b.onclick = () => { st.zero = !st.zero; renderMain(); }; li.appendChild(b); ol.appendChild(li);
+    }
+    if (p >= lim && !st.zero) return;
+    if (p === Math.min(st.k, r.length) && p > 0) ol.insertAdjacentHTML("beforeend", `<li class="cut"><div>${T.inPrompt(Math.min(st.k, r.length))}</div></li>`);
+    const found = p < r.length, f = F[i], gold = q.trafne.includes(i);
+    const w = hi > lo ? (s[i] - lo) / (hi - lo) : 1;
+    const li = document.createElement("li");
+    li.className = (p < st.k && found ? "in" : "") + (found ? "" : " zero");
+    li.innerHTML = `<span class="pos">${found ? p + 1 : "·"}</span>
+<div class="meta"><span class="id">[${esc(f.id)}]</span><span>${esc(f.tytul)}</span>${gold ? `<span class="tag gold">✔ ${T.gold}</span>` : ""}${f.akt ? "" : `<span class="tag arch">${T.arch}</span>`}
+<span class="sc">${found ? "" : `<span class="small">${T.notFound}</span>`}<span class="bar"><i style="width:${(Math.max(0, w) * 100).toFixed(1)}%"></i></span>${st.m === 0 ? s[i] : nf(s[i], 3)}</span></div>
+<div class="txt">${highlight(f.t, st.q)}</div>`;
+    ol.appendChild(li);
+  });
+}
+
+function renderSide() {
+  const q = Q[st.q];
+  $("pos").innerHTML = `<tr>${T.posHead.map(h => `<th>${h}</th>`).join("")}</tr>` + (q.dowod ? M.map((m, i) => {
+    const r = goldRank(st.q, m, st.filt);
+    return `<tr class="${i === st.m ? "cur" : ""}"><td>${esc(m)}</td><td>${r || "–"}</td><td>${r && r <= st.k ? "✓" : "✗"}</td></tr>`;
+  }).join("") : `<tr><td colspan="3" class="small">${T.unk}</td></tr>`);
+  // miary jak ocen_wyszukiwanie: zestaw ewaluacyjny, pytania z dowodem, fragmenty aktualne
+  const ev = Q.map((q, i) => i).filter(i => Q[i].zestaw === "eval" && Q[i].dowod);
+  $("met").innerHTML = `<tr>${T.metHead.map(h => `<th>${h}</th>`).join("")}</tr>` + M.map((m, i) => {
+    const pz = ev.map(qi => goldRank(qi, m, true));
+    const rk = k => pz.filter(p => p && p <= k).length / pz.length;
+    const mrr = pz.reduce((a, p) => a + (p ? 1 / p : 0), 0) / pz.length;
+    return `<tr class="${i === st.m ? "cur" : ""}"><td>${esc(m)}</td><td>${nf(rk(1), 2)}</td><td>${nf(rk(3), 2)}</td><td>${nf(rk(5), 2)}</td><td>${nf(mrr, 3)}</td></tr>`;
+  }).join("");
+  // prompt jak odpowiedz_rag / rag_answer
+  const r = ranking(st.q, M[st.m], st.filt).slice(0, st.k);
+  const lines = [T.pFrag].concat(r.map((i, n) => `[${n + 1}] (${F[i].tytul}) ${F[i].t}`));
+  $("prompt").innerHTML = `<span class="sys">[system] ${esc(DATA.system)}</span>\n\n` +
+    esc(lines[0]) + "\n" + r.map((i, n) => `<span class="${F[i].akt ? "" : "arch"}">${esc(lines[n + 1])}</span>`).join("\n") + `\n\n${esc(T.pQ)} ${esc(Q[st.q].q)}`;
+}
+
+function render() { renderList(); renderMain(); renderSide(); }
+
+function init() {
+  document.title = "RAG: od pytania do fragmentów";
+  $("h1").innerHTML = T.h1; $("lead").textContent = T.lead;
+  if (DATA.tryb === "atrapa") { $("notice").hidden = false; $("noticeT").innerHTML = T.notice; }
+  $("kLbl").textContent = T.kLbl; $("fLbl").textContent = T.fLbl;
+  for (const k of ["hPos", "hMet", "hPrompt"]) $(k).textContent = T[k];
+  $("posNote").textContent = T.posNote; $("metNote").textContent = T.metNote; $("promptNote").textContent = T.promptNote;
+  M.forEach((m, i) => { const b = document.createElement("button"); b.textContent = m; b.onclick = () => { st.m = i; render(); }; $("meth").appendChild(b); });
+  $("k").addEventListener("input", e => { st.k = +e.target.value; render(); });
+  $("filt").addEventListener("change", e => { st.filt = e.target.checked; render(); });
+  $("help").innerHTML = T.help; $("foot").innerHTML = T.foot;
+  render();
+}
+init();
+</script>
+</body>
+</html>

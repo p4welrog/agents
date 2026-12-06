@@ -1,0 +1,715 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>System ekspertowy: wnioskowanie w przód</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fira+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Fira+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f6f5f2; --panel: #ffffff; --ink: #2b2b2b; --muted: #6f6f6f; --line: #dddad3;
+  --accent: #c8102e; --accent-soft: #fbe9ec; --blue: #2a67a0; --blue-soft: #e3eef6;
+  --ok: #3f7a2a; --ok-soft: #e8f2e1; --warn: #a86a00; --warn-soft: #fbf0d9; --chip: #f1efe9;
+  --edge: #cfccc4; --shadow: 0 1px 2px rgba(0,0,0,.06), 0 2px 8px rgba(0,0,0,.04); --maxw: 1440px;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #1b1c1e; --panel: #242528; --ink: #e9e7e2; --muted: #a3a19b; --line: #3a3b3f;
+  --accent: #ff5a6e; --accent-soft: #3a2328; --blue: #8ec5f2; --blue-soft: #23303b;
+  --ok: #8fcf6f; --ok-soft: #24311e; --warn: #f0b24a; --warn-soft: #3a2f1a; --chip: #2e2f32; --edge: #4a4b50; --shadow: none; } }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: "Fira Sans", "Segoe UI", system-ui, sans-serif; font-size: 15px; line-height: 1.5; }
+code, .mono { font-family: "Fira Mono", ui-monospace, monospace; font-size: .92em; }
+header.top { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; padding: 18px 24px 10px; max-width: var(--maxw); margin: 0 auto; padding-right: 190px; }
+header.top h1 { font-size: 24px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+header.top h1 span { color: var(--accent); }
+header.top p { margin: 0; color: var(--muted); font-size: 14px; }
+main { max-width: var(--maxw); margin: 0 auto; padding: 0 24px 40px; display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 18px; align-items: start; }
+.lower { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .lower { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); padding: 0 12px 30px; } header.top { padding: 44px 12px 10px; } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
+.panel > h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; font-weight: 600; color: var(--muted); margin: 0; padding: 12px 16px 0; }
+.body { padding: 8px 16px 14px; }
+.stack { display: flex; flex-direction: column; gap: 16px; }
+button { font: inherit; font-size: 14px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 6px 11px; cursor: pointer; min-height: 34px; }
+button:hover:not(:disabled) { border-color: var(--muted); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 500; }
+button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.small { font-size: 12.5px; color: var(--muted); }
+.presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.presets button[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.obs { display: grid; grid-template-columns: auto 1fr; gap: 5px 10px; align-items: center; margin-top: 10px; }
+.obs label { font-family: "Fira Mono", monospace; font-size: 13px; }
+.obs select, .obs input { font: inherit; font-size: 13.5px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); width: 100%; min-height: 30px; }
+.strat label { display: flex; gap: 8px; align-items: flex-start; padding: 4px 6px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+.strat label:hover { background: var(--chip); }
+.strat input { accent-color: var(--accent); margin-top: 4px; }
+.strat small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+.goal { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; font-size: 14px; cursor: pointer; }
+.goal input { accent-color: var(--accent); margin-top: 4px; }
+table.cmp { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.cmp td, table.cmp th { padding: 3px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+table.cmp th { font-weight: 600; color: var(--muted); font-size: 12px; }
+table.cmp tr.cur td { background: var(--accent-soft); }
+.controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.controls .sp { margin-left: auto; display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); }
+.controls input[type=range] { accent-color: var(--accent); width: 90px; }
+.netwrap { overflow-x: auto; padding: 6px 8px 4px; }
+svg#net { display: block; width: 100%; min-width: 760px; height: auto; font-family: "Fira Mono", monospace; }
+svg .colh { font: 600 11px "Fira Sans", system-ui, sans-serif; fill: var(--muted); letter-spacing: .06em; text-transform: uppercase; }
+svg .band { fill: var(--chip); opacity: .55; }
+svg .bandl { font: 500 11px "Fira Sans", system-ui, sans-serif; fill: var(--muted); }
+svg path.e { fill: none; stroke: var(--edge); stroke-width: 1.3; transition: stroke .2s, stroke-width .2s; }
+svg path.e.conf { stroke: var(--warn); stroke-width: 2; stroke-dasharray: 5 3; }
+svg path.e.fired { stroke: var(--ok); stroke-width: 2.2; }
+svg path.e.now { stroke: var(--accent); stroke-width: 2.8; }
+svg path.e.hl { stroke: var(--blue); stroke-width: 2.6; }
+svg g.f rect { fill: var(--panel); stroke: var(--edge); stroke-width: 1.2; transition: fill .2s, stroke .2s; }
+svg g.f text { font-size: 11px; fill: var(--muted); }
+svg g.f.cond rect { stroke-dasharray: 3 2; }
+svg g.f.known rect { fill: var(--blue-soft); stroke: var(--blue); stroke-dasharray: none; stroke-width: 1.6; }
+svg g.f.known text { fill: var(--ink); }
+svg g.f.inferred rect { fill: var(--ok-soft); stroke: var(--ok); stroke-width: 1.6; }
+svg g.f.inferred text { fill: var(--ink); font-weight: 500; }
+svg g.f.new rect { stroke: var(--accent); stroke-width: 2.6; }
+svg g.f.sel rect { stroke: var(--blue); stroke-width: 3; }
+svg g.f { cursor: pointer; }
+svg g.f .tm { font: 600 10px "Fira Sans", sans-serif; fill: #fff; }
+svg g.f circle.tmb { fill: var(--blue); }
+svg g.f.inferred circle.tmb { fill: var(--ok); }
+svg g.r rect { fill: var(--panel); stroke: var(--muted); stroke-width: 1.2; transition: fill .2s, stroke .2s; }
+svg g.r text { font: 600 11.5px "Fira Sans", sans-serif; fill: var(--ink); text-anchor: middle; }
+svg g.r { cursor: pointer; }
+svg g.r.blocked rect { opacity: .45; }
+svg g.r.conf rect { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 2.2; }
+svg g.r.fired rect { fill: var(--ok); stroke: var(--ok); }
+svg g.r.fired text { fill: #fff; }
+svg g.r.now rect { fill: var(--accent); stroke: var(--accent); stroke-width: 2.5; }
+svg g.r.now text { fill: #fff; }
+svg g.r.pick rect { stroke: var(--accent); stroke-width: 3; }
+svg g.r.sel rect { stroke: var(--blue); stroke-width: 3; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 4px 16px 12px; font-size: 12.5px; color: var(--muted); }
+.legend span.sw { display: inline-block; width: 14px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 5px; border: 1.5px solid; }
+.cycle { padding: 12px 16px 14px; }
+.cycle .phase { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.cycle .phase span { font-size: 12.5px; padding: 2px 10px; border-radius: 12px; background: var(--chip); color: var(--muted); }
+.cycle .phase span.on { background: var(--ink); color: var(--panel); }
+.cycle .msg { font-size: 15px; }
+.cset { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.cset .c { border: 1.5px solid var(--warn); background: var(--warn-soft); border-radius: 8px; padding: 4px 9px; font-size: 13px; }
+.cset .c.win { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-soft); }
+.cset .c b { font-weight: 600; }
+.cset .c .k { display: block; color: var(--muted); font-size: 12px; }
+.rinfo { margin-top: 10px; padding: 8px 10px; background: var(--chip); border-radius: 8px; font-size: 13.5px; }
+.rinfo .cnd { font-family: "Fira Mono", monospace; font-size: 12.5px; }
+.ok { color: var(--ok); font-weight: 600; } .bad { color: var(--accent); font-weight: 600; } .unk { color: var(--muted); }
+table.wm { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.wm td, table.wm th { padding: 3px 5px; border-bottom: 1px solid var(--line); text-align: left; }
+table.wm th { color: var(--muted); font-weight: 600; font-size: 12px; }
+table.wm td.t { font-variant-numeric: tabular-nums; color: var(--muted); width: 28px; text-align: right; }
+table.wm tr { cursor: pointer; }
+table.wm tr:hover td { background: var(--chip); }
+table.wm tr.new td { background: var(--accent-soft); }
+table.wm tr.sel td { box-shadow: inset 0 -2px 0 var(--blue); }
+table.wm .src { color: var(--muted); }
+pre.log { margin: 0; font-family: "Fira Mono", monospace; font-size: 12px; line-height: 1.5; white-space: pre; background: var(--chip); border-radius: 8px; padding: 8px 10px; max-height: 260px; overflow: auto; }
+pre.log .cur { background: var(--accent-soft); color: var(--ink); display: inline-block; min-width: 100%; }
+pre.how { margin: 0; font-family: "Fira Mono", monospace; font-size: 12px; line-height: 1.45; white-space: pre; overflow-x: auto; background: var(--chip); border-radius: 8px; padding: 8px 10px; }
+details.help { padding: 0 16px 12px; font-size: 14px; }
+details.help summary { cursor: pointer; padding: 10px 0 4px; font-weight: 600; }
+details.help p, details.help li { margin: 4px 0; }
+footer { max-width: var(--maxw); margin: 0 auto; padding: 0 24px 30px; color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<nav class="lang-bar" aria-label="Language / Język"><a href="./" class="lb-home">⌂ Strona główna</a><span class="lb-sep">·</span><a href="../expert-system.html" hreflang="en" lang="en" data-lang="en">EN</a><span class="lb-sep">|</span><b aria-current="true">PL</b></nav><style>.lang-bar{position:absolute;top:8px;right:14px;z-index:50;display:flex;gap:6px;align-items:center;font:600 12.5px/1 "Fira Sans","Segoe UI",system-ui,sans-serif;background:rgba(255,255,255,.85);color:#2b2b2b;border:1px solid #dddad3;border-radius:999px;padding:5px 11px}.lang-bar a{color:#c8102e;text-decoration:none}.lang-bar a:hover{text-decoration:underline}.lang-bar b{color:#2b2b2b}.lang-bar .lb-sep{color:#9a978f;font-weight:400}.lang-bar .lb-home{font-weight:500}@media (prefers-color-scheme:dark){.lang-bar{background:rgba(36,37,40,.9);color:#e9e7e2;border-color:#3a3b3f}.lang-bar b{color:#e9e7e2}.lang-bar a{color:#ff5a6e}}@media print{.lang-bar{display:none}}</style><script>document.querySelectorAll(".lang-bar [data-lang]").forEach(function(a){a.addEventListener("click",function(){try{localStorage.setItem("agents-lang",a.dataset.lang)}catch(e){}})});</script>
+<header class="top">
+  <h1 id="h1"></h1>
+  <p id="lead"></p>
+</header>
+<main>
+  <aside class="stack">
+    <section class="panel"><h2 id="hCase"></h2><div class="body">
+      <div class="presets" id="presets"></div>
+      <div class="obs" id="obs"></div>
+      <p class="small" id="obsNote" style="margin:6px 0 0"></p>
+    </div></section>
+    <section class="panel"><h2 id="hStrat"></h2><div class="body">
+      <div class="strat" id="strat"></div>
+      <label class="goal"><input type="checkbox" id="goal"><span id="goalLbl"></span></label>
+    </div></section>
+    <section class="panel"><h2 id="hCmp"></h2><div class="body"><table class="cmp" id="cmp"></table><p class="small" id="cmpNote" style="margin:6px 0 0"></p></div></section>
+  </aside>
+
+  <div class="stack">
+    <section class="panel">
+      <div class="controls">
+        <button id="bReset"></button><button id="bBack"></button><button class="primary" id="bStep"></button><button id="bPlay"></button><button id="bEnd"></button>
+        <span class="sp"><span id="spLbl"></span><input type="range" id="speed" min="200" max="2000" step="100" value="900"></span>
+      </div>
+      <div class="netwrap"><svg id="net" viewBox="0 0 980 470" role="img"></svg></div>
+      <div class="legend" id="legend"></div>
+    </section>
+    <div class="lower">
+      <div class="stack">
+        <section class="panel">
+          <h2 id="hCycle"></h2>
+          <div class="cycle"><div class="phase" id="phase"></div><div class="msg" id="msg"></div><div class="cset" id="cset"></div><div id="rinfo"></div></div>
+        </section>
+        <section class="panel"><h2 id="hLog"></h2><div class="body"><pre class="log" id="log"></pre></div></section>
+        <section class="panel"><details class="help" id="help"></details></section>
+      </div>
+      <div class="stack">
+        <section class="panel"><h2 id="hWM"></h2><div class="body"><table class="wm" id="wm"></table><p class="small" id="wmNote" style="margin:6px 0 0"></p></div></section>
+        <section class="panel"><h2 id="hHow"></h2><div class="body"><div id="how"></div></div></section>
+      </div>
+    </div>
+  </div>
+</main>
+<footer id="foot"></footer>
+
+<script>
+"use strict";
+const LANG = "pl";
+// ---------- Baza wiedzy z notatnika Zadania 4 (REGULY_PC / RULES_PC), bez zmian ----------
+const KB = {
+  pl: { rules: [
+    ["R1", [["led","==","wyl"]], ["problem","brak_zasilania"]],
+    ["R2", [["led","==","wl"],["start","==","nie"]], ["problem","brak_startu"]],
+    ["R3", [["start","==","tak"],["wolno","==","tak"]], ["problem","wydajnosc"]],
+    ["R4", [["problem","==","brak_startu"]], ["zalecenie","oddaj_do_serwisu"]],
+    ["R5", [["problem","==","brak_zasilania"],["kabel","==","nie"]], ["przyczyna","kabel"]],
+    ["R6", [["problem","==","brak_zasilania"],["kabel","==","tak"]], ["przyczyna","zasilacz"]],
+    ["R7", [["problem","==","brak_startu"],["pisk","==","ciagly"]], ["przyczyna","pamiec_ram"]],
+    ["R8", [["problem","==","brak_startu"],["pisk","==","1_dlugi_2_krotkie"]], ["przyczyna","karta_graficzna"]],
+    ["R9", [["problem","==","wydajnosc"],["cpu",">",80]], ["przyczyna","przeciazenie_cpu"]],
+    ["R10", [["problem","==","wydajnosc"],["ram",">",90]], ["przyczyna","za_malo_ram"]],
+    ["R11", [["problem","==","wydajnosc"],["temp",">",85]], ["przyczyna","przegrzanie"]],
+    ["R12", [["przyczyna","==","kabel"]], ["zalecenie","podlacz_kabel"]],
+    ["R13", [["przyczyna","==","zasilacz"]], ["zalecenie","wymien_zasilacz"]],
+    ["R14", [["przyczyna","==","pamiec_ram"]], ["zalecenie","wymien_ram"]],
+    ["R15", [["przyczyna","==","karta_graficzna"]], ["zalecenie","sprawdz_karte_graficzna"]],
+    ["R16", [["przyczyna","==","przeciazenie_cpu"]], ["zalecenie","zamknij_zbedne_procesy"]],
+    ["R17", [["przyczyna","==","za_malo_ram"]], ["zalecenie","dokup_ram"]],
+    ["R18", [["przyczyna","==","przegrzanie"]], ["zalecenie","wyczysc_chlodzenie"]]],
+    // atrybuty obserwowane: [nazwa, możliwe wartości albo "num", opis]
+    attrs: [["led", ["wl","wyl"], "dioda zasilania"], ["kabel", ["tak","nie"], "kabel zasilający podłączony"],
+            ["start", ["tak","nie"], "system się uruchamia"], ["pisk", ["brak","ciagly","1_dlugi_2_krotkie"], "sygnał dźwiękowy"],
+            ["wolno", ["tak","nie"], "działa wolno"], ["cpu", "num", "użycie procesora [%]"], ["ram", "num", "użycie RAM [%]"], ["temp", "num", "temperatura CPU [°C]"]],
+    goal: "zalecenie", problem: "problem", cause: "przyczyna",
+    presets: [
+      ["A", "Przypadek A", {led:"wyl", kabel:"tak"}, false, "dioda nie świeci, kabel podłączony"],
+      ["B", "Przypadek B", {start:"tak", wolno:"tak", cpu:95, ram:60, temp:88}, false, "komputer działa wolno"],
+      ["C", "Przypadek C", {led:"wl", start:"nie", pisk:"ciagly"}, true, "nie startuje i ciągle piszczy (część 3)"]],
+    strategies: [["kolejnosc", "kolejność", "pierwsza reguła w bazie wiedzy"],
+                 ["specyficznosc", "specyficzność", "reguła z największą liczbą warunków"],
+                 ["swiezosc", "świeżość", "reguła korzystająca z najnowszych faktów, przy remisie bardziej specyficzna (jak w OPS5)"]],
+    AND: "ORAZ", IF: "JEŚLI", THEN: "TO"
+  },
+  en: { rules: [
+    ["R1", [["led","==","off"]], ["problem","no_power"]],
+    ["R2", [["led","==","on"],["boots","==","no"]], ["problem","no_boot"]],
+    ["R3", [["boots","==","yes"],["slow","==","yes"]], ["problem","performance"]],
+    ["R4", [["problem","==","no_boot"]], ["recommendation","take_to_service"]],
+    ["R5", [["problem","==","no_power"],["cable","==","no"]], ["cause","cable"]],
+    ["R6", [["problem","==","no_power"],["cable","==","yes"]], ["cause","power_supply"]],
+    ["R7", [["problem","==","no_boot"],["beep","==","continuous"]], ["cause","ram_module"]],
+    ["R8", [["problem","==","no_boot"],["beep","==","1_long_2_short"]], ["cause","graphics_card"]],
+    ["R9", [["problem","==","performance"],["cpu",">",80]], ["cause","cpu_overload"]],
+    ["R10", [["problem","==","performance"],["ram",">",90]], ["cause","not_enough_ram"]],
+    ["R11", [["problem","==","performance"],["temp",">",85]], ["cause","overheating"]],
+    ["R12", [["cause","==","cable"]], ["recommendation","plug_in_cable"]],
+    ["R13", [["cause","==","power_supply"]], ["recommendation","replace_power_supply"]],
+    ["R14", [["cause","==","ram_module"]], ["recommendation","replace_ram"]],
+    ["R15", [["cause","==","graphics_card"]], ["recommendation","check_graphics_card"]],
+    ["R16", [["cause","==","cpu_overload"]], ["recommendation","close_unneeded_processes"]],
+    ["R17", [["cause","==","not_enough_ram"]], ["recommendation","add_ram"]],
+    ["R18", [["cause","==","overheating"]], ["recommendation","clean_cooling"]]],
+    attrs: [["led", ["on","off"], "power LED"], ["cable", ["yes","no"], "power cable plugged in"],
+            ["boots", ["yes","no"], "the system boots"], ["beep", ["none","continuous","1_long_2_short"], "beep code"],
+            ["slow", ["yes","no"], "runs slowly"], ["cpu", "num", "CPU usage [%]"], ["ram", "num", "RAM usage [%]"], ["temp", "num", "CPU temperature [°C]"]],
+    goal: "recommendation", problem: "problem", cause: "cause",
+    presets: [
+      ["A", "Case A", {led:"off", cable:"yes"}, false, "the power LED is off, the cable is plugged in"],
+      ["B", "Case B", {boots:"yes", slow:"yes", cpu:95, ram:60, temp:88}, false, "the computer is slow"],
+      ["C", "Case C", {led:"on", boots:"no", beep:"continuous"}, true, "does not boot and beeps continuously (Part 3)"]],
+    strategies: [["order", "order", "the first rule in the knowledge base"],
+                 ["specificity", "specificity", "the rule with the most conditions"],
+                 ["recency", "recency", "the rule using the most recent facts; on a tie, the more specific one (as in OPS5)"]],
+    AND: "AND", IF: "IF", THEN: "THEN"
+  }
+}[LANG];
+
+const T = {
+  pl: {
+    title: "System ekspertowy: wnioskowanie w przód", h1: 'System ekspertowy: <span>wnioskowanie w przód</span>',
+    lead: "Zadanie 4 · cykl rozpoznaj–działaj krok po kroku na bazie wiedzy „diagnostyka komputera” z notatnika",
+    hCase: "Przypadek (obserwacje)", hStrat: "Rozwiązywanie konfliktów", hCmp: "Porównanie strategii", hCycle: "Cykl rozpoznaj–działaj",
+    hWM: "Pamięć robocza", hHow: "Wyjaśnienie „jak?”", hLog: "Ślad (jak w notatniku)",
+    obsNote: "„—” = brak obserwacji. Kolejność wprowadzania faktów jest stała (jak w słownikach z notatnika), więc fakty dostają czasy 1, 2, 3…",
+    custom: "Własny", goal: "zatrzymaj po osiągnięciu celu (pierwsze zalecenie), jak w części 3 notatnika",
+    cmpHead: ["strategia", "kroki", "zalecenia"], cmpNote: "Te same fakty i ta sama baza – inna strategia może dać inny wynik, gdy wnioskowanie zatrzymuje się po celu.",
+    reset: "⏮ Od nowa", back: "◀ Wstecz", step: "Krok ▶", play: "▶ Odtwarzaj", pause: "⏸ Pauza", end: "⏭ Do końca", speed: "tempo",
+    cols: ["obserwacje", "reguły", "problem / obserwacje", "reguły", "przyczyna", "reguły", "zalecenie"],
+    bands: ["brak zasilania", "brak startu", "wydajność"],
+    legend: [["known", "fakt obserwowany"], ["inferred", "fakt wywnioskowany"], ["conf", "reguła w zbiorze konfliktowym"], ["now", "reguła odpala teraz"], ["fired", "reguła odpaliła"]],
+    phases: ["dopasuj", "wybierz", "wykonaj"],
+    start: "Pamięć robocza zawiera tylko obserwacje. Naciśnij <b>Krok ▶</b>, aby zacząć cykl rozpoznaj–działaj.",
+    noObs: "Brak obserwacji – wybierz przypadek albo ustaw wartości po lewej.",
+    match: (k, names) => `Krok ${k} · <b>dopasuj</b>: reguły, których warunki są spełnione, a wniosek nie jest jeszcze znany, tworzą zbiór konfliktowy {${names}}.`,
+    choose: (k, s, r, why) => `Krok ${k} · <b>wybierz</b> i <b>wykonaj</b>: strategia <i>${s}</i> wybiera <b>${r}</b> (${why}). Jej wniosek trafia do pamięci roboczej.`,
+    single: "jedyna w zbiorze", whyOrder: "pierwsza w kolejności bazy", whySpec: n => `najwięcej warunków: ${n}`, whySpecTie: n => `najwięcej warunków: ${n}; remis rozstrzyga kolejność`,
+    whyRec: "najnowsze fakty w przesłankach", whyRecTie: "remis czasów – rozstrzyga liczba warunków, potem kolejność",
+    endEmpty: k => `Zbiór konfliktowy jest pusty – <b>koniec</b> po ${k} ${k === 1 ? "kroku" : "krokach"}. Wnioskowanie w przód wyprowadziło wszystko, co wynika z faktów.`,
+    endGoal: (k, v) => `<b>Cel osiągnięty</b> po ${k} ${k === 1 ? "kroku" : "krokach"}: ${v}. Pozostałe reguły ze zbioru konfliktowego już nie odpalą.`,
+    keyCond: n => `warunków: ${n}`, keyTimes: t => `czasy przesłanek: [${t}]`,
+    rTitle: "Reguła", rCond: "warunki", rOk: "spełniony", rBad: "niespełniony", rUnk: "brak faktu", rFired: "odpaliła", rBlocked: "wniosek już znany – reguła nie wchodzi do zbioru",
+    wmHead: ["czas", "fakt", "źródło"], obsSrc: "obserwacja", wmNote: "Kliknij fakt (tu albo na grafie), aby zobaczyć wyjaśnienie „jak?”.",
+    howHint: "Kliknij wywnioskowany fakt (zielony), aby zobaczyć łańcuch reguł, który do niego doprowadził – to samo robi funkcja <code>jak()</code> w notatniku.",
+    howObs: "obserwacja",
+    logStep: (k, names, r, a, v) => `  krok ${k}: zbiór konfliktowy {${names}}  ->  ${r}:  ${a} = ${v}`, logGoal: "  cel osiągnięty",
+    logRec: "Zalecenia:", stepsWord: "kroki",
+    help: `<summary>Jak korzystać</summary>
+<p>Silnik i baza wiedzy są przepisane 1:1 z notatnika Zadania 4 (<code>wnioskuj_w_przod</code>, <code>REGULY_PC</code>), więc ślad pod grafem jest taki sam jak wydruk w notatniku.</p>
+<ol><li>Wybierz przypadek A, B lub C albo ustaw własne obserwacje.</li>
+<li>Naciskaj <b>Krok ▶</b>. Każdy krok cyklu ma dwie fazy: <b>dopasuj</b> (pomarańczowe reguły – zbiór konfliktowy) oraz <b>wybierz i wykonaj</b> (czerwona reguła odpala, jej wniosek pojawia się w pamięci roboczej z numerem czasu).</li>
+<li>Kliknij regułę na grafie, aby zobaczyć jej treść i stan warunków; kliknij fakt, aby zobaczyć wyjaśnienie „jak?”.</li>
+<li>W przypadku C porównaj trzy strategie: przy zatrzymaniu po pierwszym zaleceniu dają różne odpowiedzi (część 3 notatnika).</li></ol>
+<p>Każda reguła odpala co najwyżej raz (refrakcja), a reguła, której wniosek jest już w pamięci, nie wchodzi do zbioru konfliktowego – dlatego wnioskowanie zawsze się kończy.</p>`,
+    foot: "Agenci AI w praktyce: od GOFAI do LLM · Zadanie 4 – system ekspertowy · wizualizacja do notatnika <code>systemy_ekspertowe.ipynb</code>",
+    none: "—", recNone: "brak"
+  },
+  en: {
+    title: "Expert system: forward chaining", h1: 'Expert system: <span>forward chaining</span>',
+    lead: "Assignment 4 · the recognise–act cycle step by step on the notebook's “computer diagnostics” knowledge base",
+    hCase: "Case (observations)", hStrat: "Conflict resolution", hCmp: "Strategies compared", hCycle: "Recognise–act cycle",
+    hWM: "Working memory", hHow: "“How?” explanation", hLog: "Trace (as in the notebook)",
+    obsNote: "“—” = not observed. Facts are entered in a fixed order (as in the notebook's dictionaries), so they get times 1, 2, 3…",
+    custom: "Custom", goal: "stop when the goal is reached (first recommendation), as in Part 3 of the notebook",
+    cmpHead: ["strategy", "steps", "recommendations"], cmpNote: "Same facts, same knowledge base – a different strategy can give a different result when inference stops at the goal.",
+    reset: "⏮ Reset", back: "◀ Back", step: "Step ▶", play: "▶ Play", pause: "⏸ Pause", end: "⏭ To the end", speed: "speed",
+    cols: ["observations", "rules", "problem / observations", "rules", "cause", "rules", "recommendation"],
+    bands: ["no power", "no boot", "performance"],
+    legend: [["known", "observed fact"], ["inferred", "inferred fact"], ["conf", "rule in the conflict set"], ["now", "rule firing now"], ["fired", "rule has fired"]],
+    phases: ["match", "select", "act"],
+    start: "Working memory holds only the observations. Press <b>Step ▶</b> to start the recognise–act cycle.",
+    noObs: "No observations – pick a case or set values on the left.",
+    match: (k, names) => `Step ${k} · <b>match</b>: rules whose conditions hold and whose conclusion is not yet known form the conflict set {${names}}.`,
+    choose: (k, s, r, why) => `Step ${k} · <b>select</b> and <b>act</b>: the <i>${s}</i> strategy picks <b>${r}</b> (${why}). Its conclusion goes into working memory.`,
+    single: "the only one in the set", whyOrder: "first in knowledge-base order", whySpec: n => `most conditions: ${n}`, whySpecTie: n => `most conditions: ${n}; the tie is broken by order`,
+    whyRec: "most recent facts among its premises", whyRecTie: "equal times – broken by the number of conditions, then by order",
+    endEmpty: k => `The conflict set is empty – <b>done</b> after ${k} step${k === 1 ? "" : "s"}. Forward chaining has derived everything that follows from the facts.`,
+    endGoal: (k, v) => `<b>Goal reached</b> after ${k} step${k === 1 ? "" : "s"}: ${v}. The other rules in the conflict set will not fire.`,
+    keyCond: n => `conditions: ${n}`, keyTimes: t => `premise times: [${t}]`,
+    rTitle: "Rule", rCond: "conditions", rOk: "holds", rBad: "fails", rUnk: "no fact", rFired: "has fired", rBlocked: "conclusion already known – the rule does not enter the set",
+    wmHead: ["time", "fact", "source"], obsSrc: "observation", wmNote: "Click a fact (here or on the graph) to see the “how?” explanation.",
+    howHint: "Click an inferred (green) fact to see the chain of rules that produced it – the same thing the notebook's <code>how()</code> function prints.",
+    howObs: "observation",
+    logStep: (k, names, r, a, v) => `  step ${k}: conflict set {${names}}  ->  ${r}:  ${a} = ${v}`, logGoal: "  goal reached",
+    logRec: "Recommendations:", stepsWord: "steps",
+    help: `<summary>How to use</summary>
+<p>The engine and the knowledge base are a 1:1 port of the Assignment 4 notebook (<code>forward_chain</code>, <code>RULES_PC</code>), so the trace below the graph matches the notebook's printout.</p>
+<ol><li>Pick case A, B or C, or set your own observations.</li>
+<li>Press <b>Step ▶</b>. Each cycle has two phases: <b>match</b> (orange rules – the conflict set) and <b>select and act</b> (the red rule fires and its conclusion appears in working memory with a time stamp).</li>
+<li>Click a rule on the graph to see its text and the state of its conditions; click a fact to see the “how?” explanation.</li>
+<li>In case C compare the three strategies: when inference stops at the first recommendation they give different answers (Part 3 of the notebook).</li></ol>
+<p>Each rule fires at most once (refraction), and a rule whose conclusion is already in memory does not enter the conflict set – this is why inference always terminates.</p>`,
+    foot: "AI agents in practice: from GOFAI to LLMs · Assignment 4 – expert system · visualisation for the notebook <code>expert_systems.ipynb</code>",
+    none: "—", recNone: "none"
+  }
+}[LANG];
+
+// ---------- Silnik (port wnioskuj_w_przod z notatnika) ----------
+const RULES = KB.rules.map(([n, c, w]) => ({ n, c, w }));
+const OPS = { "==": (a, b) => a === b, "!=": (a, b) => a !== b, ">": (a, b) => a > b, "<": (a, b) => a < b, ">=": (a, b) => a >= b, "<=": (a, b) => a <= b };
+const CF_PROG = 0.2;
+const key = (a, v) => JSON.stringify([a, v]);
+
+function newMemory() { return { facts: [], idx: new Map(), step: 0 }; }   // facts w kolejności dodania (jak dict w Pythonie)
+function observe(m, a, v) { m.step++; const f = { a, v, cf: 1, time: m.step, src: null }; m.facts.push(f); m.idx.set(key(a, v), f); }
+function addEvidence(m, a, v, cf, rule, prem) {
+  m.step++;
+  let f = m.idx.get(key(a, v));
+  if (!f) { f = { a, v, cf, time: m.step, src: [] }; m.facts.push(f); m.idx.set(key(a, v), f); }
+  else f.cf = f.cf + cf * (1 - f.cf);                   // tylko CF >= 0 w tej bazie
+  f.src.push({ rule, prem });
+  return f;
+}
+function condHolds(cond, m) {
+  const [a, op, val] = cond;
+  for (const f of m.facts) if (f.a === a && f.cf > CF_PROG && typeof f.v === typeof val && OPS[op](f.v, val)) return f;
+  return null;
+}
+function matchRule(r, m) { const p = []; for (const c of r.c) { const f = condHolds(c, m); if (!f) return null; p.push(f); } return p; }
+function cmpLex(x, y) {               // porównanie list jak w Pythonie
+  for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return x.length - y.length;
+}
+function recKey(item) { return item.prem.map(f => f.time).sort((a, b) => b - a); }
+function select(set, strat) {
+  // max() w Pythonie zwraca pierwszy element o największym kluczu
+  if (strat === KB.strategies[0][0]) return 0;
+  let best = 0;
+  for (let i = 1; i < set.length; i++) {
+    let c;
+    if (strat === KB.strategies[1][0]) c = set[i].rule.c.length - set[best].rule.c.length;
+    else { c = cmpLex(recKey(set[i]), recKey(set[best])); if (c === 0) c = set[i].rule.c.length - set[best].rule.c.length; }
+    if (c > 0) best = i;
+  }
+  return best;
+}
+function forwardChain(obs, strat, goal) {
+  const m = newMemory();
+  for (const [a, v] of obs) observe(m, a, v);
+  const fired = new Set(), cycles = [];
+  let end = "empty";
+  while (true) {
+    const set = [];
+    for (const r of RULES) {
+      if (fired.has(r.n) || m.idx.has(key(r.w[0], r.w[1]))) continue;
+      const prem = matchRule(r, m);
+      if (prem) set.push({ rule: r, prem });
+    }
+    if (!set.length) { cycles.push({ set, chosen: -1 }); break; }
+    const ch = select(set, strat);
+    const { rule, prem } = set[ch];
+    const cf = rule.cf === undefined ? Math.min(...prem.map(f => f.cf)) : rule.cf * Math.min(...prem.map(f => f.cf));
+    const fact = addEvidence(m, rule.w[0], rule.w[1], cf, rule, prem);
+    fired.add(rule.n);
+    cycles.push({ set, chosen: ch, fact, keys: set.map(s => ({ n: s.rule.c.length, t: recKey(s) })) });
+    if (goal && rule.w[0] === goal) { end = "goal"; break; }
+  }
+  return { m, cycles, end };
+}
+function recommendations(m) { return m.facts.filter(f => f.a === KB.goal && f.cf > CF_PROG).map(f => f.v); }
+
+// ---------- Stan interfejsu ----------
+const state = { obs: {}, preset: "A", strat: KB.strategies[0][0], goal: false, run: null, moments: [], pos: 0, sel: null, rsel: null, timer: null };
+const $ = id => document.getElementById(id);
+function obsList() { return KB.attrs.filter(([a]) => state.obs[a] !== undefined && state.obs[a] !== "").map(([a]) => [a, state.obs[a]]); }
+
+function buildMoments(run) {
+  // chwila 0: obserwacje; potem dla każdego cyklu: dopasuj, wykonaj; na końcu: koniec
+  const mo = [{ kind: "start", k: 0 }];
+  run.cycles.forEach((c, i) => {
+    if (c.chosen < 0) { mo.push({ kind: "end", k: i, ci: i, end: "empty" }); return; }
+    mo.push({ kind: "match", k: i + 1, ci: i });
+    mo.push({ kind: "fire", k: i + 1, ci: i });
+  });
+  if (run.end === "goal") mo.push({ kind: "end", k: run.cycles.length, ci: run.cycles.length - 1, end: "goal" });
+  return mo;
+}
+function recompute() {
+  stop();
+  state.run = forwardChain(obsList(), state.strat, state.goal ? KB.goal : null);
+  state.moments = buildMoments(state.run);
+  state.pos = 0; state.sel = null; state.rsel = null;
+  renderCmp(); render();
+}
+// Stan pamięci w danej chwili: fakty o czasie <= granica
+function visible() {
+  const mo = state.moments[state.pos], run = state.run;
+  const nObs = obsList().length;
+  let firedUpTo = 0;                                       // liczba odpalonych reguł w tej chwili
+  if (mo.kind === "fire") firedUpTo = mo.ci + 1;
+  else if (mo.kind === "match") firedUpTo = mo.ci;
+  else if (mo.kind === "end") firedUpTo = run.cycles.filter(c => c.chosen >= 0).length;
+  const tmax = nObs + firedUpTo;
+  const facts = run.m.facts.filter(f => f.time <= tmax);
+  const fired = run.cycles.slice(0, firedUpTo).map(c => c.set[c.chosen].rule.n);
+  const cyc = (mo.kind === "match" || mo.kind === "fire") ? run.cycles[mo.ci] : null;
+  return { mo, facts, fired, cyc, tmax };
+}
+
+// ---------- Graf reguł ----------
+const COLX = [100, 228, 358, 486, 606, 724, 868], ROWH = 36, TOP = 50;
+const L = {};   // pozycje węzłów: klucz -> {x,y,w}
+function layout() {
+  const R = (n) => RULES.find(r => r.n === n);
+  const cnd = (n, i) => R(n).c[i];
+  const put = (k, col, row, label, kind) => { L[k] = { x: COLX[col], y: TOP + row * ROWH, label, kind, col }; };
+  const ck = c => "c:" + key(c[0], c[2]) + c[1];
+  const fk = (a, v) => "f:" + key(a, v);
+  // pasmo 1: brak zasilania
+  put(ck(cnd("R1", 0)), 0, 0.5, null, "cond");
+  put("r:R1", 1, 0.5); put(fk(...R("R1").w), 2, 0.5, null, "fact");
+  put(ck(cnd("R5", 1)), 2, 1.5, null, "cond"); put(ck(cnd("R6", 1)), 2, 2.5, null, "cond");
+  put("r:R5", 3, 1.5); put("r:R6", 3, 2.5);
+  put(fk(...R("R5").w), 4, 1.5, null, "fact"); put(fk(...R("R6").w), 4, 2.5, null, "fact");
+  put("r:R12", 5, 1.5); put("r:R13", 5, 2.5); put(fk(...R("R12").w), 6, 1.5, null, "fact"); put(fk(...R("R13").w), 6, 2.5, null, "fact");
+  // pasmo 2: brak startu
+  put(ck(cnd("R2", 0)), 0, 3.9, null, "cond"); put(ck(cnd("R2", 1)), 0, 4.9, null, "cond");
+  put("r:R2", 1, 4.4); put(fk(...R("R2").w), 2, 3.9, null, "fact");
+  put("r:R4", 3, 3.9); put(fk(...R("R4").w), 6, 3.9, null, "fact");
+  put(ck(cnd("R7", 1)), 2, 4.9, null, "cond"); put(ck(cnd("R8", 1)), 2, 5.9, null, "cond");
+  put("r:R7", 3, 4.9); put("r:R8", 3, 5.9);
+  put(fk(...R("R7").w), 4, 4.9, null, "fact"); put(fk(...R("R8").w), 4, 5.9, null, "fact");
+  put("r:R14", 5, 4.9); put("r:R15", 5, 5.9); put(fk(...R("R14").w), 6, 4.9, null, "fact"); put(fk(...R("R15").w), 6, 5.9, null, "fact");
+  // pasmo 3: wydajność
+  put(ck(cnd("R3", 0)), 0, 7.3, null, "cond"); put(ck(cnd("R3", 1)), 0, 8.3, null, "cond");
+  put("r:R3", 1, 7.8); put(fk(...R("R3").w), 2, 7.3, null, "fact");
+  ["R9", "R10", "R11"].forEach((n, i) => {
+    put(ck(cnd(n, 1)), 2, 8.3 + i, null, "cond"); put("r:" + n, 3, 8.3 + i); put(fk(...R(n).w), 4, 8.3 + i, null, "fact");
+  });
+  ["R16", "R17", "R18"].forEach((n, i) => { put("r:" + n, 5, 8.3 + i); put(fk(...R(n).w), 6, 8.3 + i, null, "fact"); });
+  return { ck, fk };
+}
+const LK = layout();
+function condKeyFor(c) {   // warunek na fakcie wywnioskowanym -> węzeł faktu; na obserwacji -> węzeł warunku
+  const fkey = LK.fk(c[0], c[2]);
+  if (c[1] === "==" && L[fkey]) return fkey;
+  return LK.ck(c);
+}
+const EDGES = [];   // {from, to, rule, role: "in"|"out"}
+RULES.forEach(r => { r.c.forEach(c => EDGES.push({ from: condKeyFor(c), to: "r:" + r.n, rule: r.n })); EDGES.push({ from: "r:" + r.n, to: LK.fk(r.w[0], r.w[1]), rule: r.n, out: true }); });
+
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+const FACTW = [150, 0, 182, 0, 150, 0, 204];
+function nodeBox(k) { const n = L[k]; if (k.startsWith("r:")) return { x1: n.x - 21, x2: n.x + 21 }; const w = FACTW[n.col]; return { x1: n.x - w / 2, x2: n.x + w / 2 }; }
+let SVG_NODES = {}, SVG_EDGES = [];
+function drawNet() {
+  const svg = $("net"); svg.innerHTML = "";
+  const H = TOP + 10.3 * ROWH + 18; svg.setAttribute("viewBox", `0 0 980 ${H}`);
+  [[-0.1, 3.1], [3.3, 6.5], [6.7, 10.9]].forEach(([a, b], i) => {
+    const y0 = TOP + a * ROWH - 4, hh = (b - a) * ROWH;
+    el("rect", { class: "band", x: 2, y: y0, width: 976, height: hh, rx: 8 }, svg);
+    const t = el("text", { class: "bandl", x: 15, y: y0 + hh / 2, "text-anchor": "middle", transform: `rotate(-90 15 ${y0 + hh / 2})` }, svg); t.textContent = T.bands[i];
+  });
+  T.cols.forEach((c, i) => { const t = el("text", { class: "colh", x: COLX[i], y: 22, "text-anchor": "middle" }, svg); t.textContent = c; });
+  const ge = el("g", {}, svg);
+  SVG_EDGES = EDGES.map(e => {
+    const a = L[e.from], b = L[e.to], A = nodeBox(e.from), B = nodeBox(e.to);
+    let x1 = A.x2, x2 = B.x1; const y1 = a.y, y2 = b.y;
+    const dx = Math.max(30, (x2 - x1) * 0.5);
+    const p = el("path", { class: "e", d: `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}` }, ge);
+    return { e, p };
+  });
+  SVG_NODES = {};
+  for (const k in L) {
+    const n = L[k];
+    if (k.startsWith("r:")) {
+      const g = el("g", { class: "r", tabindex: 0, role: "button" }, svg);
+      el("rect", { x: n.x - 21, y: n.y - 12, width: 42, height: 24, rx: 6 }, g);
+      const t = el("text", { x: n.x, y: n.y + 4 }, g); t.textContent = k.slice(2);
+      g.addEventListener("click", () => { state.rsel = k.slice(2); state.sel = null; render(); });
+      g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); g.dispatchEvent(new Event("click")); } });
+      SVG_NODES[k] = g;
+    } else {
+      const w = FACTW[n.col];
+      const g = el("g", { class: "f" + (n.kind === "cond" ? " cond" : ""), tabindex: 0, role: "button" }, svg);
+      el("rect", { x: n.x - w / 2, y: n.y - 12, width: w, height: 24, rx: 12 }, g);
+      const t = el("text", { x: n.x - w / 2 + 11, y: n.y + 4 }, g);
+      el("circle", { class: "tmb", cx: n.x + w / 2 - 2, cy: n.y - 11, r: 8, style: "display:none" }, g);
+      const tm = el("text", { class: "tm", x: n.x + w / 2 - 2, y: n.y - 7.5, "text-anchor": "middle", style: "display:none" }, g);
+      g.addEventListener("click", () => { const f = g.__fact; if (f) { state.sel = key(f.a, f.v); state.rsel = null; render(); } });
+      g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); g.dispatchEvent(new Event("click")); } });
+      SVG_NODES[k] = g; g.__t = t; g.__tm = tm;
+    }
+  }
+}
+function fmt(v) { return typeof v === "number" ? String(v) : v; }
+function condText(c) { return `${c[0]} ${c[1]} ${fmt(c[2])}`; }
+
+// ---------- Rysowanie ----------
+function render() {
+  const run = state.run, V = visible(), mo = V.mo;
+  const known = new Map(V.facts.map(f => [key(f.a, f.v), f]));
+  const tmp = newMemory(); V.facts.forEach(f => { tmp.facts.push(f); tmp.idx.set(key(f.a, f.v), f); });
+  const newFact = mo.kind === "fire" ? V.cyc.fact : null;
+  const confSet = (mo.kind === "match" || mo.kind === "fire") ? V.cyc.set.map(s => s.rule.n) : [];
+  const nowRule = mo.kind === "fire" ? V.cyc.set[V.cyc.chosen].rule.n : null;
+  const pickRule = mo.kind === "match" ? V.cyc.set[V.cyc.chosen].rule.n : null;
+  // węzły faktów i warunków
+  for (const k in L) {
+    const n = L[k], g = SVG_NODES[k];
+    if (k.startsWith("r:")) {
+      const rn = k.slice(2), r = RULES.find(x => x.n === rn);
+      const fired = V.fired.includes(rn);
+      const blocked = !fired && known.has(key(r.w[0], r.w[1]));
+      g.setAttribute("class", "r" + (rn === nowRule ? " now" : fired ? " fired" : confSet.includes(rn) ? " conf" : blocked ? " blocked" : "") + (rn === state.rsel ? " sel" : ""));
+      continue;
+    }
+    let label, fact = null, cls = "f" + (n.kind === "cond" ? " cond" : "");
+    if (n.kind === "cond") {
+      const c = parseCondKey(k), a = c[0], op = c[1];
+      const f = condHolds(c, tmp);
+      label = condText(c);
+      const any = V.facts.find(x => x.a === a);
+      if (op !== "==" && any) label += `  (${fmt(any.v)})`;
+      if (f) { cls += " known"; fact = f; }
+    } else {
+      const [a, v] = JSON.parse(k.slice(2));
+      label = v; fact = known.get(key(a, v)) || null;
+      if (fact) cls += fact.src ? " inferred" : " known";
+    }
+    if (fact && newFact && fact === newFact) cls += " new";
+    if (fact && state.sel === key(fact.a, fact.v)) cls += " sel";
+    g.setAttribute("class", cls); g.__t.textContent = label; g.__fact = fact;
+    const showT = !!fact;
+    g.__tm.style.display = g.querySelector("circle").style.display = showT ? "" : "none";
+    if (showT) g.__tm.textContent = fact.time;
+  }
+  // krawędzie
+  const hl = new Set();
+  if (state.sel) collectHow(known.get(state.sel), hl);
+  SVG_EDGES.forEach(({ e, p }) => {
+    let c = "e";
+    if (hl.has(e.rule)) c += " hl";
+    else if (e.rule === nowRule) c += " now";
+    else if (V.fired.includes(e.rule)) c += " fired";
+    else if (confSet.includes(e.rule) && !e.out) c += " conf";
+    p.setAttribute("class", c);
+  });
+  renderCycle(V); renderWM(V); renderHow(known); renderLog(V);
+  $("bBack").disabled = $("bReset").disabled = state.pos === 0;
+  $("bStep").disabled = $("bEnd").disabled = state.pos >= state.moments.length - 1;
+  $("bPlay").disabled = state.pos >= state.moments.length - 1 && !state.timer;
+}
+function parseCondKey(k) { const m = k.match(/^c:(\[.*\])(==|!=|>=|<=|>|<)$/); const [a, v] = JSON.parse(m[1]); return [a, m[2], v]; }
+function collectHow(f, set) { if (!f || !f.src) return; f.src.forEach(s => { set.add(s.rule.n); s.prem.forEach(p => collectHow(p, set)); }); }
+function stratName(s) { return KB.strategies.find(x => x[0] === s)[1]; }
+function whyText(cyc) {
+  if (cyc.set.length === 1) return T.single;
+  const s = state.strat, ch = cyc.set[cyc.chosen];
+  if (s === KB.strategies[0][0]) return T.whyOrder;
+  if (s === KB.strategies[1][0]) { const n = ch.rule.c.length; return cyc.set.filter(x => x.rule.c.length === n).length > 1 ? T.whySpecTie(n) : T.whySpec(n); }
+  const kc = recKey(ch); return cyc.set.filter(x => cmpLex(recKey(x), kc) === 0).length > 1 ? T.whyRecTie : T.whyRec;
+}
+function renderCycle(V) {
+  const mo = V.mo, ph = $("phase");
+  ph.innerHTML = T.phases.map((p, i) => `<span class="${(mo.kind === "match" && i === 0) || (mo.kind === "fire" && i > 0) ? "on" : ""}">${i + 1}. ${p}</span>`).join("");
+  let msg = "", cset = "";
+  if (!obsList().length) msg = T.noObs;
+  else if (mo.kind === "start") msg = T.start;
+  else if (mo.kind === "end") msg = mo.end === "goal" ? T.endGoal(mo.k, `<code>${KB.goal} = ${state.run.cycles[mo.ci].fact.v}</code>`) : T.endEmpty(mo.k);
+  else {
+    const cyc = V.cyc, names = cyc.set.map(s => s.rule.n).join(", ");
+    msg = mo.kind === "match" ? T.match(mo.k, names) : T.choose(mo.k, stratName(state.strat), cyc.set[cyc.chosen].rule.n, whyText(cyc));
+    const showKeys = state.strat !== KB.strategies[0][0];
+    cset = cyc.set.map((s, i) => `<div class="c${mo.kind === "fire" && i === cyc.chosen ? " win" : ""}"><b>${s.rule.n}</b>: ${KB.IF} ${s.rule.c.map(condText).join(` ${KB.AND} `)} ${KB.THEN} ${s.rule.w[0]} = ${fmt(s.rule.w[1])}` +
+      (showKeys ? `<span class="k">${state.strat === KB.strategies[1][0] ? T.keyCond(s.rule.c.length) : T.keyTimes(recKey(s).join(", ")) + " · " + T.keyCond(s.rule.c.length)}</span>` : "") + `</div>`).join("");
+  }
+  $("msg").innerHTML = msg; $("cset").innerHTML = cset;
+  // inspektor reguły
+  let ri = "";
+  if (state.rsel) {
+    const r = RULES.find(x => x.n === state.rsel);
+    const tmp = newMemory(); V.facts.forEach(f => { tmp.facts.push(f); tmp.idx.set(key(f.a, f.v), f); });
+    const fired = V.fired.includes(r.n), blocked = !fired && tmp.idx.has(key(r.w[0], r.w[1]));
+    ri = `<div class="rinfo"><b>${T.rTitle} ${r.n}</b>: ${KB.IF} ${r.c.map(condText).join(` ${KB.AND} `)} ${KB.THEN} ${r.w[0]} = ${fmt(r.w[1])}` +
+      (fired ? ` · <span class="ok">${T.rFired}</span>` : blocked ? ` · <span class="unk">${T.rBlocked}</span>` : "") + `<br>` +
+      r.c.map(c => { const f = condHolds(c, tmp); const any = V.facts.find(x => x.a === c[0]);
+        return `<span class="cnd">${condText(c)}</span>: ` + (f ? `<span class="ok">${T.rOk}</span> (${f.a} = ${fmt(f.v)})` : any ? `<span class="bad">${T.rBad}</span> (${any.a} = ${fmt(any.v)})` : `<span class="unk">${T.rUnk}</span>`); }).join("<br>") + `</div>`;
+  }
+  $("rinfo").innerHTML = ri;
+}
+function renderWM(V) {
+  const newFact = V.mo.kind === "fire" ? V.cyc.fact : null;
+  $("wm").innerHTML = `<tr><th>${T.wmHead[0]}</th><th>${T.wmHead[1]}</th><th>${T.wmHead[2]}</th></tr>` +
+    V.facts.map(f => `<tr data-k='${key(f.a, f.v).replace(/'/g, "&#39;")}' class="${f === newFact ? "new" : ""}${state.sel === key(f.a, f.v) ? " sel" : ""}"><td class="t">${f.time}</td><td class="mono">${f.a} = ${fmt(f.v)}</td><td class="src">${f.src ? f.src.map(s => s.rule.n).join(", ") : T.obsSrc}</td></tr>`).join("");
+  $("wm").querySelectorAll("tr[data-k]").forEach(tr => tr.addEventListener("click", () => { state.sel = tr.dataset.k; state.rsel = null; render(); }));
+}
+function howLines(f, ind, out) {
+  const wc = "    ".repeat(ind);
+  if (!f.src) { out.push(`${wc}${f.a} = ${fmt(f.v)}   <- ${T.howObs}`); return; }
+  out.push(`${wc}${f.a} = ${fmt(f.v)}`);
+  f.src.forEach(s => { out.push(`${wc}  <- ${s.rule.n}: ${KB.IF} ${s.rule.c.map(condText).join(` ${KB.AND} `)} ${KB.THEN} ${s.rule.w[0]} = ${fmt(s.rule.w[1])}`); s.prem.forEach(p => howLines(p, ind + 2, out)); });
+}
+function renderHow(known) {
+  const f = state.sel ? known.get(state.sel) : null;
+  if (!f) { $("how").innerHTML = `<p class="small" style="margin:0">${T.howHint}</p>`; return; }
+  const out = []; howLines(f, 0, out);
+  $("how").innerHTML = `<pre class="how">${esc(out.join("\n"))}</pre>`;
+}
+function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function renderLog(V) {
+  const run = state.run, lines = [];
+  let cur = -1;
+  run.cycles.forEach((c, i) => {
+    if (c.chosen < 0) return;
+    const r = c.set[c.chosen].rule;
+    const shown = (V.mo.kind === "fire" && i <= V.mo.ci) || (V.mo.kind === "match" && i < V.mo.ci) || V.mo.kind === "end";
+    if (!shown) return;
+    if (V.mo.kind === "fire" && i === V.mo.ci) cur = lines.length;
+    lines.push(T.logStep(i + 1, c.set.map(s => s.rule.n).join(", "), r.n, r.w[0], fmt(r.w[1])));
+  });
+  if (V.mo.kind === "end") {
+    if (V.mo.end === "goal") lines.push(T.logGoal);
+    lines.push(`${T.logRec} [${recommendations(run.m).map(v => `('${v}', 1.0)`).join(", ")}]`);
+  }
+  $("log").innerHTML = lines.map((l, i) => i === cur ? `<span class="cur">${esc(l)}</span>` : esc(l)).join("\n") || "&nbsp;";
+}
+function renderCmp() {
+  const obs = obsList();
+  $("cmp").innerHTML = `<tr><th>${T.cmpHead[0]}</th><th>${T.cmpHead[1]}</th><th>${T.cmpHead[2]}</th></tr>` + KB.strategies.map(([s, name]) => {
+    const r = forwardChain(obs, s, state.goal ? KB.goal : null);
+    const k = r.cycles.filter(c => c.chosen >= 0).length, rec = recommendations(r.m);
+    return `<tr class="${s === state.strat ? "cur" : ""}"><td>${name}</td><td>${k}</td><td class="mono">${rec.join(", ") || T.recNone}</td></tr>`;
+  }).join("");
+}
+
+// ---------- Sterowanie ----------
+function go(p) { state.pos = Math.max(0, Math.min(state.moments.length - 1, p)); render(); }
+function stop() { if (state.timer) { clearInterval(state.timer); state.timer = null; } $("bPlay").textContent = T.play; }
+function play() {
+  if (state.timer) { stop(); render(); return; }
+  if (state.pos >= state.moments.length - 1) go(0);
+  $("bPlay").textContent = T.pause;
+  const tick = () => { if (state.pos >= state.moments.length - 1) { stop(); render(); return; } go(state.pos + 1); };
+  state.timer = setInterval(tick, 2200 - +$("speed").value);
+}
+function setPreset(id) {
+  state.preset = id;
+  const p = KB.presets.find(x => x[0] === id);
+  if (p) { state.obs = Object.assign({}, p[2]); state.goal = p[3]; $("goal").checked = p[3]; }
+  renderObs(); recompute();
+}
+function renderObs() {
+  $("presets").innerHTML = KB.presets.map(p => `<button data-p="${p[0]}" title="${p[4]}" aria-pressed="${state.preset === p[0]}">${p[1]}</button>`).join("") +
+    `<button data-p="custom" aria-pressed="${state.preset === "custom"}">${T.custom}</button>`;
+  $("presets").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+    if (b.dataset.p === "custom") { state.preset = "custom"; renderObs(); } else setPreset(b.dataset.p); }));
+  $("obs").innerHTML = KB.attrs.map(([a, vals, desc]) => `<label for="o_${a}" title="${desc}">${a}</label>` + (vals === "num"
+    ? `<input id="o_${a}" type="number" min="0" max="150" step="1" placeholder="${T.none}" value="${state.obs[a] ?? ""}" title="${desc}">`
+    : `<select id="o_${a}" title="${desc}"><option value="">${T.none}</option>${vals.map(v => `<option ${state.obs[a] === v ? "selected" : ""}>${v}</option>`).join("")}</select>`)).join("");
+  KB.attrs.forEach(([a, vals]) => $("o_" + a).addEventListener("change", e => {
+    const v = e.target.value;
+    if (v === "") delete state.obs[a]; else state.obs[a] = vals === "num" ? Number(v) : v;
+    state.preset = "custom"; $("presets").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.p === "custom"));
+    recompute();
+  }));
+}
+function init() {
+  document.title = T.title; $("h1").innerHTML = T.h1; $("lead").textContent = T.lead;
+  ["hCase", "hStrat", "hCmp", "hCycle", "hWM", "hHow", "hLog"].forEach(k => $(k).textContent = T[k]);
+  $("obsNote").textContent = T.obsNote; $("goalLbl").textContent = T.goal; $("cmpNote").textContent = T.cmpNote; $("wmNote").textContent = T.wmNote;
+  $("bReset").textContent = T.reset; $("bBack").textContent = T.back; $("bStep").textContent = T.step; $("bPlay").textContent = T.play; $("bEnd").textContent = T.end; $("spLbl").textContent = T.speed;
+  $("help").innerHTML = T.help; $("foot").innerHTML = T.foot;
+  $("legend").innerHTML = T.legend.map(([c, t]) => {
+    const st = { known: "background:var(--blue-soft);border-color:var(--blue)", inferred: "background:var(--ok-soft);border-color:var(--ok)", conf: "background:var(--warn-soft);border-color:var(--warn)", now: "background:var(--accent);border-color:var(--accent)", fired: "background:var(--ok);border-color:var(--ok)" }[c];
+    return `<span><span class="sw" style="${st}"></span>${t}</span>`; }).join("");
+  $("strat").innerHTML = KB.strategies.map(([s, n, d]) => `<label><input type="radio" name="st" value="${s}" ${s === state.strat ? "checked" : ""}><span>${n}<small>${d}</small></span></label>`).join("");
+  $("strat").querySelectorAll("input").forEach(i => i.addEventListener("change", () => { state.strat = i.value; recompute(); }));
+  $("goal").addEventListener("change", e => { state.goal = e.target.checked; recompute(); });
+  $("bReset").addEventListener("click", () => { stop(); go(0); });
+  $("bBack").addEventListener("click", () => { stop(); go(state.pos - 1); });
+  $("bStep").addEventListener("click", () => { stop(); go(state.pos + 1); });
+  $("bEnd").addEventListener("click", () => { stop(); go(state.moments.length - 1); });
+  $("bPlay").addEventListener("click", play);
+  $("speed").addEventListener("input", () => { if (state.timer) { stop(); play(); } });
+  document.addEventListener("keydown", e => { if (e.target.closest("input,select,textarea")) return;
+    if (e.key === "ArrowRight") { stop(); go(state.pos + 1); } else if (e.key === "ArrowLeft") { stop(); go(state.pos - 1); } });
+  drawNet(); setPreset("A");
+}
+// eksport do testów (node)
+if (typeof window === "undefined" || window.__TEST__) { globalThis.__engine = { forwardChain, recommendations, RULES, KB }; }
+if (typeof document !== "undefined") init();
+</script>
+</body>
+</html>
