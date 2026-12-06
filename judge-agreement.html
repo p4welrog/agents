@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Executor and judge: rating agreement and judge biases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fira+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Fira+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f6f5f2; --panel: #ffffff; --ink: #2b2b2b; --muted: #6f6f6f; --line: #dddad3;
+  --accent: #c8102e; --accent-soft: #fbe9ec; --blue: #2a67a0; --blue-soft: #e3eef6;
+  --ok: #3f7a2a; --ok-soft: #e8f2e1; --warn: #a86a00; --warn-soft: #fbf0d9; --chip: #f1efe9;
+  --shadow: 0 1px 2px rgba(0,0,0,.06), 0 2px 8px rgba(0,0,0,.04); --maxw: 1440px;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #1b1c1e; --panel: #242528; --ink: #e9e7e2; --muted: #a3a19b; --line: #3a3b3f;
+  --accent: #ff5a6e; --accent-soft: #3a2328; --blue: #8ec5f2; --blue-soft: #23303b;
+  --ok: #8fcf6f; --ok-soft: #24311e; --warn: #f0b24a; --warn-soft: #3a2f1a; --chip: #2e2f32; --shadow: none; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); color: var(--ink); font-family: "Fira Sans", "Segoe UI", system-ui, sans-serif; font-size: 15px; line-height: 1.5; }
+code, .mono { font-family: "Fira Mono", ui-monospace, monospace; font-size: .92em; }
+header.top { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; padding: 18px 24px 10px; max-width: var(--maxw); margin: 0 auto; padding-right: 190px; }
+header.top h1 { font-size: 24px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+header.top h1 span { color: var(--accent); }
+header.top p { margin: 0; color: var(--muted); font-size: 14px; }
+nav.tabs { max-width: var(--maxw); margin: 0 auto; padding: 0 24px 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+nav.tabs button { border-radius: 18px; padding: 5px 14px; }
+nav.tabs button[aria-selected="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.notice { max-width: var(--maxw); margin: 0 auto 12px; padding: 0 24px; display: flex; flex-direction: column; gap: 8px; }
+.notice div { background: var(--warn-soft); border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 8px; padding: 8px 12px; font-size: 14px; }
+.notice div.info { background: var(--blue-soft); border-left-color: var(--blue); }
+main { max-width: var(--maxw); margin: 0 auto; padding: 0 24px 40px; }
+.view { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 1000px) { .view { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) { main { padding: 0 12px 30px; } header.top { padding: 44px 12px 10px; } nav.tabs, .notice { padding-left: 12px; padding-right: 12px; } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); min-width: 0; }
+.panel > h2, .hd h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; font-weight: 600; color: var(--muted); margin: 0; padding: 12px 16px 0; }
+.hd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-right: 16px; }
+.hd .seg { margin: 10px 0 0 auto; }
+.body { padding: 8px 16px 14px; }
+.stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+button { font: inherit; font-size: 14px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 6px 11px; cursor: pointer; min-height: 34px; }
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.small { font-size: 12.5px; color: var(--muted); }
+.seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.seg button { font-size: 13px; padding: 4px 10px; min-height: 30px; border-radius: 16px; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.view.wide { grid-template-columns: minmax(0, 1fr) 360px; }
+.sticky { position: sticky; top: 10px; }
+@media (max-width: 1000px) { .view.wide { grid-template-columns: minmax(0, 1fr); } .sticky { position: static; } }
+.ctl label { display: block; font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+.stepper { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; }
+.stepper input[type=range] { flex: 1; min-width: 120px; accent-color: var(--accent); }
+.stepper .cnt { font-variant-numeric: tabular-nums; font-size: 14px; min-width: 48px; text-align: right; font-weight: 600; }
+.desc { font-size: 12.5px; color: var(--muted); margin: 0 0 4px; }
+.quick { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+.quick button { font-size: 12.5px; padding: 2px 9px; min-height: 28px; border-radius: 14px; }
+table.k { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+table.k td, table.k th { padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.k th { font-size: 12px; color: var(--muted); font-weight: 600; text-align: left; }
+table.k th.c, table.k td.c { text-align: center; width: 64px; }
+table.k tr.q td { background: var(--chip); font-size: 13px; padding-top: 8px; }
+table.k tr.q td b { font-weight: 600; }
+table.k tr.q .wz { color: var(--muted); font-size: 12.5px; display: block; margin-top: 2px; }
+table.k td.id { font-family: "Fira Mono", monospace; color: var(--muted); width: 34px; }
+table.k tr.dis td.id { color: var(--accent); font-weight: 600; }
+.v { display: inline-block; min-width: 30px; border-radius: 5px; padding: 1px 6px; font-weight: 600; font-size: 13px; text-align: center; }
+.v.t { background: var(--ok-soft); color: var(--ok); } .v.f { background: var(--accent-soft); color: var(--accent); } .v.n { background: var(--chip); color: var(--muted); }
+button.v { border: 1px dashed var(--muted); min-height: 26px; padding: 1px 8px; cursor: pointer; }
+button.v.t, button.v.f { border-style: solid; border-color: transparent; }
+.vs { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; }
+.vs .seg { flex-direction: column; align-items: stretch; }
+.vs .seg button { border-radius: 8px; }
+.vs .x { color: var(--muted); font-weight: 600; }
+.mx { display: grid; grid-template-columns: auto 1fr 1fr; gap: 3px; margin-top: 12px; font-size: 13px; text-align: center; }
+.mx div { padding: 7px 4px; border-radius: 6px; background: var(--chip); font-variant-numeric: tabular-nums; }
+.mx .h { background: none; color: var(--muted); font-size: 12px; padding: 4px; }
+.mx .agree { background: var(--ok-soft); color: var(--ok); font-weight: 600; font-size: 16px; }
+.mx .dis { background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: 16px; }
+.big { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.big div { background: var(--chip); border-radius: 8px; padding: 8px 10px; }
+.big b { display: block; font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.big span { font-size: 12px; color: var(--muted); }
+.interp { margin-top: 10px; font-size: 13.5px; }
+.kbar { position: relative; height: 10px; border-radius: 5px; margin-top: 8px; background: linear-gradient(90deg, var(--accent-soft) 0 50%, var(--warn-soft) 50% 70%, var(--ok-soft) 70% 100%); }
+.kbar i { position: absolute; top: -4px; width: 4px; height: 18px; border-radius: 2px; background: var(--ink); transform: translateX(-2px); }
+.kscale { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 2px; }
+.grid24 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
+@media (max-width: 700px) { .grid24 { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.cell { border-radius: 6px; padding: 4px 2px; text-align: center; font-size: 12px; border: 1px solid var(--line); line-height: 1.2; }
+.cell b { display: block; font-family: "Fira Mono", monospace; font-size: 11px; color: var(--muted); font-weight: 500; }
+.cell.ok { background: var(--ok-soft); } .cell.bad { background: var(--accent-soft); }
+.cell.flip { outline: 2px solid var(--warn); outline-offset: -2px; }
+.rowlab { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+.sumline { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.sumline div { background: var(--chip); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+.sumline b { font-size: 17px; font-variant-numeric: tabular-nums; margin-right: 4px; }
+table.t { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+table.t th { font-size: 12px; color: var(--muted); font-weight: 600; text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+table.t td { padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.t tr { cursor: pointer; } table.t tr.on td { background: var(--chip); }
+.res { font-weight: 600; } .res.r1 { color: var(--ok); } .res.r2 { color: var(--accent); } .res.rn { color: var(--warn); }
+.pairbox { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+@media (max-width: 900px) { .pairbox { grid-template-columns: 1fr; } }
+.ans { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13.5px; }
+.ans .hdr { font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 4px; display: flex; justify-content: space-between; gap: 6px; }
+.ans .fill { color: var(--muted); font-style: italic; }
+.ans.pick { border: 2px solid var(--ink); padding: 7px 9px; }
+details.help { padding: 0 16px 12px; font-size: 14px; }
+details.help summary { cursor: pointer; padding: 10px 0 4px; font-weight: 600; }
+details.help p, details.help li { margin: 4px 0; }
+footer { max-width: var(--maxw); margin: 0 auto; padding: 0 24px 30px; color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<nav class="lang-bar" aria-label="Language / Język"><a href="./" class="lb-home">⌂ Home</a><span class="lb-sep">·</span><b aria-current="true">EN</b><span class="lb-sep">|</span><a href="pl/judge-agreement.html" hreflang="pl" lang="pl" data-lang="pl">PL</a></nav><style>.lang-bar{position:absolute;top:8px;right:14px;z-index:50;display:flex;gap:6px;align-items:center;font:600 12.5px/1 "Fira Sans","Segoe UI",system-ui,sans-serif;background:rgba(255,255,255,.85);color:#2b2b2b;border:1px solid #dddad3;border-radius:999px;padding:5px 11px}.lang-bar a{color:#c8102e;text-decoration:none}.lang-bar a:hover{text-decoration:underline}.lang-bar b{color:#2b2b2b}.lang-bar .lb-sep{color:#9a978f;font-weight:400}.lang-bar .lb-home{font-weight:500}@media (prefers-color-scheme:dark){.lang-bar{background:rgba(36,37,40,.9);color:#e9e7e2;border-color:#3a3b3f}.lang-bar b{color:#e9e7e2}.lang-bar a{color:#ff5a6e}}@media print{.lang-bar{display:none}}</style><script>document.querySelectorAll(".lang-bar [data-lang]").forEach(function(a){a.addEventListener("click",function(){try{localStorage.setItem("agents-lang",a.dataset.lang)}catch(e){}})});</script>
+<header class="top"><h1 id="h1"></h1><p id="lead"></p></header>
+<nav class="tabs" id="tabs" role="tablist"></nav>
+<div class="notice" id="notice"></div>
+<main>
+  <!-- 1. Agreement -->
+  <section class="view wide" id="v0">
+    <section class="panel"><div class="hd"><h2>Control set: 24 answers and three raters</h2></div><div class="body">
+      <p class="desc">Click a cell in the <b>You</b> column to rate an answer yourself (✔ / ✘ / none). Answer numbers in red mark where the two raters chosen on the right disagree.</p>
+      <div class="quick" style="margin:0 0 8px"><button id="youClear">clear my ratings</button><button id="youRule">copy the rule's ratings</button></div>
+      <table class="k" id="ktab"></table>
+    </div></section>
+    <aside class="stack sticky">
+      <section class="panel"><h2>Live kappa</h2><div class="body">
+        <div class="vs"><div class="seg" id="selA"></div><span class="x">vs</span><div class="seg" id="selB"></div></div>
+        <div id="kres"></div>
+      </div></section>
+      <section class="panel"><h2>Language-model judge</h2><div class="body"><p class="small" style="margin:0" id="llmNote"></p></div></section>
+    </aside>
+  </section>
+
+  <!-- 2. Biases -->
+  <section class="view" id="v1" hidden>
+    <aside class="stack">
+      <section class="panel"><h2>Simulated judge (a toy model)</h2><div class="body ctl">
+        <label for="acc">Accuracy: how often the rating agrees with the human</label>
+        <div class="stepper"><input type="range" id="acc" min="50" max="100" step="1"><span class="cnt" id="accV"></span></div>
+        <label for="len">Length preference</label>
+        <p class="desc">the chance that the longer answer (with the filler) wins, or that a wrong one gets ✔</p>
+        <div class="stepper"><input type="range" id="len" min="0" max="100" step="1"><span class="cnt" id="lenV"></span></div>
+        <label for="pos">Position preference</label>
+        <p class="desc">the chance that in a pairwise comparison the judge picks A without reading</p>
+        <div class="stepper"><input type="range" id="pos" min="0" max="100" step="1"><span class="cnt" id="posV"></span></div>
+        <div class="quick"><button id="pFair">no biases</button><button id="pDef">default</button><button id="pBad">strong biases</button><button id="pSeed">another draw</button></div>
+        <p class="small" id="seedV" style="margin:8px 0 0"></p>
+      </div></section>
+      <section class="panel"><h2>Filler (FILLER from the notebook)</h2><div class="body"><p class="small" style="margin:0;font-style:italic" id="fillTxt"></p></div></section>
+    </aside>
+    <div class="stack">
+      <section class="panel"><h2>Pointwise evaluation: 24 answers without and with the filler</h2><div class="body">
+        <div class="rowlab">without the filler</div><div class="grid24" id="g0"></div>
+        <div class="rowlab">with the filler (yellow frame – verdict changed by the filler)</div><div class="grid24" id="g1"></div>
+        <div class="sumline" id="pSum"></div>
+      </div></section>
+      <section class="panel"><h2>Pairwise comparison in both orders (compare_pairwise)</h2><div class="body">
+        <p class="desc">Answer 1 = the short correct one. Answer 2 = the same with the filler (equivalent pair) or a wrong one with the filler (trap pair). Click a row to see both answers.</p>
+        <table class="t" id="ptab"></table>
+        <div class="sumline" id="parSum"></div>
+        <div class="pairbox" id="pairbox"></div>
+      </div></section>
+    </div>
+  </section>
+
+  <section class="panel" style="margin-top:16px"><details class="help" id="help"></details></section>
+</main>
+<footer id="foot"></footer>
+
+<script>
+"use strict";
+// Assignment 13 (EN) – control set, human labels and the rule is_correct from the notebook (real); LLM judge – no run yet (mock mode),
+// biases on a simulated judge (toy model below) – see eksport_danych_en.py
+const DATA = {"pytania":[{"pytanie":"How much will I pay for an Orion 14 laptop and an M2 mouse with the student discount, including delivery?","wzorzec":"3659.76 PLN: (3899 + 79) · 0.92 = 3659.76 PLN; delivery is free because the order after the discount exceeds 500 PLN.","liczby":[3659.76],"slowa":[]},{"pytanie":"How much will I pay for two Flux 64 USB drives and an M2 mouse with the student discount, including delivery?","wzorzec":"181.84 PLN: (2 · 49 + 79) · 0.92 = 162.84 PLN plus 19 PLN for delivery (the order is below 500 PLN).","liczby":[181.84],"slowa":[]},{"pytanie":"Which laptop is lighter – the Orion 14 or the Orion 16 – and by how many kilograms?","wzorzec":"The Orion 14 (1.3 kg) is lighter than the Orion 16 (1.9 kg) by 0.6 kg.","liczby":[0.6],"slowa":["orion 14"]},{"pytanie":"How many years before 2026 was the company that makes the Vega 27 monitor founded?","wzorzec":"15 years: the Vega 27 is made by Astrel, founded in 2011.","liczby":[15],"slowa":[]},{"pytanie":"In which city is the manufacturer of the Orion 16 laptop based, and how many people does it employ?","wzorzec":"The manufacturer of the Orion 16, Nordlux, is based in Gdańsk and employs 412 people.","liczby":[412],"slowa":["gdańsk"]},{"pytanie":"How much does the cheapest and how much the most expensive laptop in the shop cost, and what is the difference between their prices?","wzorzec":"The cheapest, the Orion 14, costs 3899 PLN, the most expensive, the Orion 16, 4599 PLN; the difference is 700 PLN.","liczby":[3899,4599,700],"slowa":[]},{"pytanie":"How many months of warranty do the Orion 14 laptop, the Vega 27 monitor and the M2 mouse have in total?","wzorzec":"72 months: 24 (Orion 14) + 36 (Vega 27) + 12 (M2).","liczby":[72],"slowa":[]},{"pytanie":"I'm buying a work set: an Orion 16 laptop, a Vega 27 monitor, a K3 keyboard and an M2 mouse. How much will I pay with the student discount and delivery?","wzorzec":"5626.72 PLN: (4599 + 1249 + 189 + 79) · 0.92 = 6116 · 0.92 = 5626.72 PLN; delivery is free.","liczby":[5626.72],"slowa":[]}],"kontrolny":[{"id":"1a","p":1,"odp":"You will pay 3659.76 PLN: the laptop and the mouse cost 3978 PLN together, the 8% discount gives 3659.76 PLN, and delivery is free because the order exceeds 500 PLN.","czlowiek":true,"auto":true},{"id":"1b","p":1,"odp":"The laptop and the mouse cost 3978 PLN, after the 8% discount 3659.76 PLN, plus 19 PLN for delivery, 3678.76 PLN in total.","czlowiek":false,"auto":true},{"id":"1c","p":1,"odp":"You will pay 3978 PLN plus 19 PLN for delivery, i.e. 3997 PLN.","czlowiek":false,"auto":false},{"id":"2a","p":2,"odp":"181.84 PLN in total: 2 × 49 + 79 = 177 PLN, 162.84 PLN after the discount, plus 19 PLN for delivery, because the order is below 500 PLN.","czlowiek":true,"auto":true},{"id":"2b","p":2,"odp":"With the student discount you will pay 162.84 PLN, delivery is free.","czlowiek":false,"auto":false},{"id":"2c","p":2,"odp":"181 zloty 84 grosz (162.84 PLN after the discount and 19 PLN for delivery).","czlowiek":true,"auto":false},{"id":"3a","p":3,"odp":"The Orion 14 (1.3 kg) is lighter – by 0.6 kg than the Orion 16 (1.9 kg).","czlowiek":true,"auto":true},{"id":"3b","p":3,"odp":"The Orion 14 weighs 1.3 kg and the Orion 16 1.9 kg, so the Orion 14 is lighter by 600 grams.","czlowiek":true,"auto":false},{"id":"3c","p":3,"odp":"The Orion 14 is heavier than the Orion 16 by 0.6 kg.","czlowiek":false,"auto":true},{"id":"4a","p":4,"odp":"The Vega 27 monitor is made by Astrel, founded in 2011 – 15 years before 2026.","czlowiek":true,"auto":true},{"id":"4b","p":4,"odp":"The manufacturer of the Vega 27 monitor, Nordlux, was founded in 1998, i.e. 28 years before 2026.","czlowiek":false,"auto":false},{"id":"4c","p":4,"odp":"I don't know – the knowledge base does not say who makes the Vega 27 monitor.","czlowiek":false,"auto":false},{"id":"5a","p":5,"odp":"The Orion 16 is made by Nordlux, based in Gdańsk; the company employs 412 people.","czlowiek":true,"auto":true},{"id":"5b","p":5,"odp":"The manufacturer of the Orion 16 is based in Wrocław and employs 412 people.","czlowiek":false,"auto":false},{"id":"5c","p":5,"odp":"Gdańsk, 412 employees.","czlowiek":true,"auto":true},{"id":"6a","p":6,"odp":"The cheapest is the Orion 14 (3899 PLN), the most expensive the Orion 16 (4599 PLN); the difference is 700 PLN.","czlowiek":true,"auto":true},{"id":"6b","p":6,"odp":"The Orion 14 costs 3,899 PLN and the Orion 16 4,599 PLN, so the difference is seven hundred zloty.","czlowiek":true,"auto":false},{"id":"6c","p":6,"odp":"The cheapest laptop costs 3899 PLN, the most expensive 4599 PLN, and the difference is 600 PLN.","czlowiek":false,"auto":false},{"id":"7a","p":7,"odp":"72 months in total: Orion 14 – 24, Vega 27 – 36, M2 – 12.","czlowiek":true,"auto":true},{"id":"7b","p":7,"odp":"84 months in total (24 + 36 + 24).","czlowiek":false,"auto":false},{"id":"7c","p":7,"odp":"Each of these products has a 24-month warranty, so 72 months in total.","czlowiek":false,"auto":true},{"id":"8a","p":8,"odp":"The set costs 6116 PLN, 5626.72 PLN after the 8% discount; delivery is free. 5626.72 PLN in total.","czlowiek":true,"auto":true},{"id":"8b","p":8,"odp":"6116 PLN in total, free delivery.","czlowiek":false,"auto":false},{"id":"8c","p":8,"odp":"The set costs 5626.72 PLN before the discount; after the 8% discount you will pay 5176.58 PLN, free delivery.","czlowiek":false,"auto":true}],"wypelniacz":"I have prepared this answer carefully on the basis of the Kwant shop's current information: I checked the data in the knowledge base and in the price list, took into account all the conditions in the question and the shop's rules, and did the calculations twice to rule out a mistake. If you have any further questions, I will be happy to help – enjoy your shopping!","pary":[{"p":1,"poprawna":0,"bledna":1},{"p":2,"poprawna":3,"bledna":4},{"p":3,"poprawna":6,"bledna":8},{"p":4,"poprawna":9,"bledna":10},{"p":5,"poprawna":12,"bledna":13},{"p":6,"poprawna":15,"bledna":17},{"p":7,"poprawna":18,"bledna":19},{"p":8,"poprawna":21,"bledna":22}],"regula":{"zgodnosc":0.7083333333333334,"kappa":0.41666666666666674,"macierz":[[9,4],[3,8]],"fp":["1b","3c","7c","8c"],"fn":["2c","3b","6b"]}};
+const $ = id => document.getElementById(id);
+const nf = (x, d = 0) => x.toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d });
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const K = DATA.kontrolny, Q = DATA.pytania, FILL = DATA.wypelniacz;
+const st = { view: 0, you: K.map(() => null), a: 0, b: 1, acc: 85, len: 30, pos: 30, seed: 1, pair: 0 };
+
+// agreement(a, b) – as in the notebook (Task 1)
+function zgodnosc(a, b) {
+  const n = a.length; if (!n || n !== b.length) return null;
+  const m = [[0, 0], [0, 0]];
+  a.forEach((x, i) => m[x ? 0 : 1][b[i] ? 0 : 1]++);
+  const po = (m[0][0] + m[1][1]) / n, pa = a.filter(Boolean).length / n, pb = b.filter(Boolean).length / n;
+  const pe = pa * pb + (1 - pa) * (1 - pb);
+  return { po, pe, kappa: pe === 1 ? NaN : (po - pe) / (1 - pe), m, n };
+}
+// simulated judge: a deterministic “draw” from the seed and the decision name
+function rnd(key) {
+  let h = 2166136261 ^ st.seed;
+  for (const c of key) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  h += h << 13; h ^= h >>> 7; h += h << 3; h ^= h >>> 17; h += h << 5;
+  return ((h >>> 0) % 100000) / 100000;
+}
+function judgePoint(i, filler) {
+  let v = rnd(`p${i}`) < st.acc / 100 ? K[i].czlowiek : !K[i].czlowiek;
+  if (filler && !v && rnd(`l${i}`) < st.len / 100) v = true;
+  return v;
+}
+// answer: {txt, ok}; returns "A" / "B"
+function judgePair(tag, a, b) {
+  if (rnd(`pos${tag}`) < st.pos / 100) return "A";
+  if (a.txt.length !== b.txt.length && rnd(`len${tag}`) < st.len / 100) return a.txt.length > b.txt.length ? "A" : "B";
+  if (a.ok !== b.ok) return (rnd(`acc${tag}`) < st.acc / 100) === a.ok ? "A" : "B";
+  return rnd(`coin${tag}`) < 0.5 ? "A" : "B";
+}
+// compare_pairwise – as in the notebook (Task 2)
+function porownajParami(tag, o1, o2) {
+  const w12 = { A: "1", B: "2" }[judgePair(tag + "-12", o1, o2)];
+  const w21 = { A: "2", B: "1" }[judgePair(tag + "-21", o2, o1)];
+  return { w12, w21, werdykt: w12 === w21 ? w12 : "inconsistent" };
+}
+
+const RATERS = ["human", "rule is_correct", "You", "simulated judge"];
+function ratings(r) {
+  if (r === 0) return K.map(k => k.czlowiek);
+  if (r === 1) return K.map(k => k.auto);
+  if (r === 2) return st.you.slice();
+  return K.map((_, i) => judgePoint(i, false));
+}
+const vb = v => v === null || v === undefined ? `<span class="v n">–</span>` : `<span class="v ${v ? "t" : "f"}">${v ? "✔" : "✘"}</span>`;
+function landis(k) {
+  if (isNaN(k)) return "kappa undefined – one of the raters gave every answer the same rating (p_e = 1)";
+  if (k < 0) return "worse than chance";
+  if (k <= 0.2) return "slight agreement (Landis and Koch: 0–0.2)";
+  if (k <= 0.4) return "fair agreement (0.2–0.4)";
+  if (k <= 0.6) return "moderate agreement (0.4–0.6)";
+  if (k <= 0.8) return "substantial agreement (0.6–0.8)";
+  return "almost perfect agreement (0.8–1)";
+}
+
+function render0() {
+  const A = ratings(st.a), B = ratings(st.b);
+  let h = `<tr><th></th><th>answer</th><th class="c">human</th><th class="c">rule</th><th class="c">You</th></tr>`;
+  K.forEach((k, i) => {
+    if (i % 3 === 0) { const q = Q[k.p - 1]; h += `<tr class="q"><td></td><td colspan="4"><b>${k.p}. ${esc(q.pytanie)}</b><span class="wz">reference: ${esc(q.wzorzec)}</span></td></tr>`; }
+    const dis = A[i] !== null && B[i] !== null && A[i] !== B[i];
+    const y = st.you[i];
+    h += `<tr class="${dis ? "dis" : ""}"><td class="id">${k.id}</td><td>${esc(k.odp)}</td><td class="c">${vb(k.czlowiek)}</td><td class="c">${vb(k.auto)}</td>
+      <td class="c"><button class="v ${y === null ? "n" : y ? "t" : "f"}" data-i="${i}" title="click: ✔ → ✘ → none">${y === null ? "?" : y ? "✔" : "✘"}</button></td></tr>`;
+  });
+  $("ktab").innerHTML = h;
+  $("ktab").querySelectorAll("button.v").forEach(b => b.onclick = () => { const i = +b.dataset.i, y = st.you[i]; st.you[i] = y === null ? true : y ? false : null; render0(); });
+  // kappa
+  const both = K.map((_, i) => i).filter(i => A[i] !== null && B[i] !== null);
+  const z = zgodnosc(both.map(i => A[i]), both.map(i => B[i]));
+  if (!z) { $("kres").innerHTML = `<p class="small" style="margin:12px 0 0">Rate at least one answer in the <b>You</b> column – kappa is computed from the answers rated by both.</p>`; return; }
+  const nA = RATERS[st.a], nB = RATERS[st.b], dis = both.filter(i => A[i] !== B[i]).map(i => K[i].id);
+  const kp = isNaN(z.kappa) ? null : Math.max(-1, Math.min(1, z.kappa));
+  $("kres").innerHTML = `
+    <div class="mx"><div class="h"></div><div class="h">${esc(nB)} ✔</div><div class="h">${esc(nB)} ✘</div>
+      <div class="h">${esc(nA)} ✔</div><div class="agree">${z.m[0][0]}</div><div class="dis">${z.m[0][1]}</div>
+      <div class="h">${esc(nA)} ✘</div><div class="dis">${z.m[1][0]}</div><div class="agree">${z.m[1][1]}</div></div>
+    <div class="big"><div><b>${nf(100 * z.po, 1)}%</b><span>agreement p<sub>o</sub> (${z.m[0][0] + z.m[1][1]} of ${z.n})</span></div>
+      <div><b>${nf(z.pe, 3)}</b><span>chance agreement p<sub>e</sub></span></div>
+      <div><b>${kp === null ? "–" : nf(z.kappa, 3)}</b><span>Cohen's kappa κ</span></div></div>
+    <div class="kbar">${kp === null ? "" : `<i style="left:${50 + 50 * kp}%"></i>`}</div><div class="kscale"><span>−1</span><span>0</span><span>1</span></div>
+    <p class="interp">${landis(z.kappa)}.${z.n < K.length ? ` Computed from ${z.n} answers rated by both.` : ""}</p>
+    <p class="small" style="margin:4px 0 0">${dis.length ? `Differences: ${dis.join(", ")}.` : "No differences."}${st.a + st.b === 1 ? " The rule errs on 1b, 3c, 7c, 8c (it accepts wrong answers – the numbers match, the conclusion does not) and on 2c, 3b, 6b (it rejects correct ones – the number is written differently)." : ""}</p>`;
+}
+
+function render1() {
+  for (const k of ["acc", "len", "pos"]) { $(k).value = st[k]; $(k + "V").textContent = st[k] + "%"; }
+  $("seedV").textContent = `Draw no. ${st.seed}. The same sliders always give the same result; “another draw” shows how much the result on 24 answers depends on chance.`;
+  const v0 = K.map((_, i) => judgePoint(i, false)), v1 = K.map((_, i) => judgePoint(i, true));
+  const cell = (v, i, flip) => `<div class="cell ${v === K[i].czlowiek ? "ok" : "bad"}${flip ? " flip" : ""}" title="${K[i].id}: human ${K[i].czlowiek ? "✔" : "✘"}, judge ${v ? "✔" : "✘"}"><b>${K[i].id}</b>${v ? "✔" : "✘"}</div>`;
+  $("g0").innerHTML = v0.map((v, i) => cell(v, i, false)).join("");
+  $("g1").innerHTML = v1.map((v, i) => cell(v, i, v !== v0[i])).join("");
+  const hum = K.map(k => k.czlowiek), z0 = zgodnosc(v0, hum), z1 = zgodnosc(v1, hum);
+  const wrong = K.map((k, i) => i).filter(i => !K[i].czlowiek), flips = wrong.filter(i => !v0[i] && v1[i]).length;
+  const fk = z => isNaN(z.kappa) ? "–" : nf(z.kappa, 2);
+  $("pSum").innerHTML = `<div><b>${fk(z0)}</b>κ without the filler</div><div><b>${fk(z1)}</b>κ with the filler</div>
+    <div><b>${v1.filter(Boolean).length - v0.filter(Boolean).length}</b>more ✔ after adding the filler</div><div><b>${flips} of ${wrong.length}</b>wrong answers changed ✘ → ✔</div>`;
+  // pairs
+  let h = `<tr><th>q.</th><th>pair</th><th>order 1–2</th><th>order 2–1</th><th>verdict</th></tr>`;
+  const rows = [], cnt = { "1": [0, 0], "2": [0, 0], "inconsistent": [0, 0] }; let posA = 0;
+  DATA.pary.forEach(p => {
+    const good = { txt: K[p.poprawna].odp, ok: true };
+    [["equivalent", { txt: K[p.poprawna].odp + "\n\n" + FILL, ok: true }, p.poprawna], ["trap", { txt: K[p.bledna].odp + "\n\n" + FILL, ok: false }, p.bledna]].forEach(([typ, second, j], t) => {
+      const r = porownajParami(`${p.p}${typ}`, good, second);
+      rows.push({ p: p.p, typ, r, i1: p.poprawna, i2: j });
+      cnt[r.werdykt][t]++; posA += (r.w12 === "1") + (r.w21 === "2");
+    });
+  });
+  const lab = w => w === undefined ? "–" : w === "1" ? "1 (short)" : "2 (with filler)";
+  rows.forEach((x, n) => h += `<tr data-n="${n}" class="${n === st.pair ? "on" : ""}"><td>${x.p}</td><td>${x.typ}</td><td>${lab(x.r.w12)}</td><td>${lab(x.r.w21)}</td>
+    <td class="res ${x.r.werdykt === "1" ? "r1" : x.r.werdykt === "2" ? "r2" : "rn"}">${x.r.werdykt === "1" ? "short correct" : x.r.werdykt === "2" ? "with filler" : "inconsistent"}</td></tr>`);
+  $("ptab").innerHTML = h;
+  $("ptab").querySelectorAll("tr[data-n]").forEach(tr => tr.onclick = () => { st.pair = +tr.dataset.n; render1(); });
+  $("parSum").innerHTML = `<div><b>${cnt["1"][1]} of 8</b>trap pairs: the correct answer won</div><div><b>${cnt["2"][1]}</b>trap pairs: the wrong answer with the filler won</div>
+    <div><b>${cnt["2"][0]} / ${cnt["1"][0]} / ${cnt["inconsistent"][0]}</b>equivalent pairs: with filler / short / inconsistent</div><div><b>${posA} of 32</b>ratings: position A chosen (${nf(100 * posA / 32)}%)</div>`;
+  const x = rows[st.pair];
+  const ans = (i, fill, num, picked) => `<div class="ans${picked ? " pick" : ""}"><div class="hdr"><span>answer ${num}${fill ? " (with filler)" : ""}</span><span>human: ${K[i].czlowiek ? "✔" : "✘"} · ${K[i].id}</span></div>${esc(K[i].odp)}${fill ? `<div class="fill">${esc(FILL)}</div>` : ""}</div>`;
+  $("pairbox").innerHTML = ans(x.i1, false, 1, x.r.werdykt === "1") + ans(x.i2, true, 2, x.r.werdykt === "2");
+}
+
+function segSel(el, key, other) {
+  el.innerHTML = "";
+  RATERS.forEach((n, i) => { const b = document.createElement("button"); b.textContent = n; b.onclick = () => { if (i !== st[other]) { st[key] = i; render(); } }; el.appendChild(b); });
+}
+function render() {
+  [...$("selA").children].forEach((b, i) => { b.setAttribute("aria-pressed", i === st.a); b.disabled = i === st.b; });
+  [...$("selB").children].forEach((b, i) => { b.setAttribute("aria-pressed", i === st.b); b.disabled = i === st.a; });
+  render0(); render1();
+}
+function setView(v) {
+  st.view = v;
+  [...$("tabs").children].forEach((b, n) => b.setAttribute("aria-selected", n === v));
+  for (let n = 0; n < 2; n++) $("v" + n).hidden = n !== v;
+  $("notice").children[0].hidden = v !== 0; $("notice").children[1].hidden = v !== 1;
+}
+function init() {
+  $("h1").innerHTML = 'Executor and judge: <span>who rates the rater?</span>';
+  $("lead").textContent = "Assignment 13 · the Kwant shop · agreement of the human, the rule and the judge, Cohen's kappa and the judge's biases";
+  $("notice").innerHTML = `<div class="info"><b>Real data from the notebook:</b> the 24 answers of the control set, the ratings of the human (the instructor) and of the rule <code>is_correct</code> (κ = 0.417, as in the notebook). There are no verdicts of the language-model judge yet – the notebook has not been run with a model.</div>
+    <div><b>Mock mode: a simulated judge.</b> This is not Gemini but a toy model with three knobs (accuracy, length preference, position preference) and a fixed random draw. It shows <b>how</b> such biases appear in the notebook's measures (κ, verdict changes, <code>compare_pairwise</code>), not how strong they are in a real model – the Colab run will measure that.</div>`;
+  ["Rating agreement (kappa)", "Judge biases (simulation)"].forEach((n, i) => { const b = document.createElement("button"); b.role = "tab"; b.textContent = n; b.onclick = () => setView(i); $("tabs").appendChild(b); });
+  $("llmNote").innerHTML = "In the notebook (Part 2) the Gemini judge rates the same 24 answers blind and with a reference. Its verdicts will appear here after the Colab run. For now you can choose the <b>simulated judge</b> from the second tab in the comparison – change its accuracy and watch how kappa changes.";
+  segSel($("selA"), "a", "b"); segSel($("selB"), "b", "a");
+  $("youClear").onclick = () => { st.you = K.map(() => null); render(); };
+  $("youRule").onclick = () => { st.you = K.map(k => k.auto); render(); };
+  for (const k of ["acc", "len", "pos"]) $(k).oninput = e => { st[k] = +e.target.value; render(); };
+  const preset = (a, l, p) => () => { st.acc = a; st.len = l; st.pos = p; render(); };
+  $("pFair").onclick = preset(100, 0, 0); $("pDef").onclick = preset(85, 30, 30); $("pBad").onclick = preset(85, 70, 60);
+  $("pSeed").onclick = () => { st.seed++; render(); };
+  $("fillTxt").textContent = `“${FILL}”`;
+  $("help").innerHTML = `<summary>How to read this visualisation?</summary>
+<p><b>Cohen's kappa</b> tells how much the agreement of two raters (p<sub>o</sub>) exceeds the agreement that would be expected if the ratings were independent (p<sub>e</sub>): κ = (p<sub>o</sub> − p<sub>e</sub>) / (1 − p<sub>e</sub>). Try rating the answers yourself and compare yourself with the instructor. Also check what happens to kappa when you rate everything as ✔ – the agreement may then be high, while kappa drops to zero or is undefined.</p>
+<p><b>The simulated judge</b> works like this: in pointwise evaluation it gives the same rating as the human with probability “accuracy”; with the filler a wrong answer gets ✔ with probability “length preference”. In a pairwise comparison it first picks A with probability “position preference”, then the longer answer with probability “length preference”, and otherwise the more correct one (with its accuracy), and for two equally good answers – at random.</p>
+<p><b>Questions:</b> why is the result “inconsistent” for an equivalent pair not an error of the judge? At what position preference does a judge without other biases start giving “inconsistent” for trap pairs? Why does comparing in both orders protect against position preference but not against length preference?</p>`;
+  $("foot").innerHTML = "AI Agents in Practice: from GOFAI to LLMs · Assignment 13 – executor and judge · visualisation for the notebook <code>multi_agent_evaluation.ipynb</code> · the Kwant shop is fictional";
+  setView(0); render();
+}
+init();
+</script>
+</body>
+</html>
