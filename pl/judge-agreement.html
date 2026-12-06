@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wykonawca i sędzia: zgodność ocen i skrzywienia sędziego</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fira+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Fira+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f6f5f2; --panel: #ffffff; --ink: #2b2b2b; --muted: #6f6f6f; --line: #dddad3;
+  --accent: #c8102e; --accent-soft: #fbe9ec; --blue: #2a67a0; --blue-soft: #e3eef6;
+  --ok: #3f7a2a; --ok-soft: #e8f2e1; --warn: #a86a00; --warn-soft: #fbf0d9; --chip: #f1efe9;
+  --shadow: 0 1px 2px rgba(0,0,0,.06), 0 2px 8px rgba(0,0,0,.04); --maxw: 1440px;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #1b1c1e; --panel: #242528; --ink: #e9e7e2; --muted: #a3a19b; --line: #3a3b3f;
+  --accent: #ff5a6e; --accent-soft: #3a2328; --blue: #8ec5f2; --blue-soft: #23303b;
+  --ok: #8fcf6f; --ok-soft: #24311e; --warn: #f0b24a; --warn-soft: #3a2f1a; --chip: #2e2f32; --shadow: none; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); color: var(--ink); font-family: "Fira Sans", "Segoe UI", system-ui, sans-serif; font-size: 15px; line-height: 1.5; }
+code, .mono { font-family: "Fira Mono", ui-monospace, monospace; font-size: .92em; }
+header.top { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; padding: 18px 24px 10px; max-width: var(--maxw); margin: 0 auto; padding-right: 190px; }
+header.top h1 { font-size: 24px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+header.top h1 span { color: var(--accent); }
+header.top p { margin: 0; color: var(--muted); font-size: 14px; }
+nav.tabs { max-width: var(--maxw); margin: 0 auto; padding: 0 24px 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+nav.tabs button { border-radius: 18px; padding: 5px 14px; }
+nav.tabs button[aria-selected="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.notice { max-width: var(--maxw); margin: 0 auto 12px; padding: 0 24px; display: flex; flex-direction: column; gap: 8px; }
+.notice div { background: var(--warn-soft); border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 8px; padding: 8px 12px; font-size: 14px; }
+.notice div.info { background: var(--blue-soft); border-left-color: var(--blue); }
+main { max-width: var(--maxw); margin: 0 auto; padding: 0 24px 40px; }
+.view { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 1000px) { .view { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) { main { padding: 0 12px 30px; } header.top { padding: 44px 12px 10px; } nav.tabs, .notice { padding-left: 12px; padding-right: 12px; } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); min-width: 0; }
+.panel > h2, .hd h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; font-weight: 600; color: var(--muted); margin: 0; padding: 12px 16px 0; }
+.hd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-right: 16px; }
+.hd .seg { margin: 10px 0 0 auto; }
+.body { padding: 8px 16px 14px; }
+.stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+button { font: inherit; font-size: 14px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 6px 11px; cursor: pointer; min-height: 34px; }
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.small { font-size: 12.5px; color: var(--muted); }
+.seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.seg button { font-size: 13px; padding: 4px 10px; min-height: 30px; border-radius: 16px; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.view.wide { grid-template-columns: minmax(0, 1fr) 360px; }
+.sticky { position: sticky; top: 10px; }
+@media (max-width: 1000px) { .view.wide { grid-template-columns: minmax(0, 1fr); } .sticky { position: static; } }
+.ctl label { display: block; font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+.stepper { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; }
+.stepper input[type=range] { flex: 1; min-width: 120px; accent-color: var(--accent); }
+.stepper .cnt { font-variant-numeric: tabular-nums; font-size: 14px; min-width: 48px; text-align: right; font-weight: 600; }
+.desc { font-size: 12.5px; color: var(--muted); margin: 0 0 4px; }
+.quick { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+.quick button { font-size: 12.5px; padding: 2px 9px; min-height: 28px; border-radius: 14px; }
+table.k { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+table.k td, table.k th { padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.k th { font-size: 12px; color: var(--muted); font-weight: 600; text-align: left; }
+table.k th.c, table.k td.c { text-align: center; width: 64px; }
+table.k tr.q td { background: var(--chip); font-size: 13px; padding-top: 8px; }
+table.k tr.q td b { font-weight: 600; }
+table.k tr.q .wz { color: var(--muted); font-size: 12.5px; display: block; margin-top: 2px; }
+table.k td.id { font-family: "Fira Mono", monospace; color: var(--muted); width: 34px; }
+table.k tr.dis td.id { color: var(--accent); font-weight: 600; }
+.v { display: inline-block; min-width: 30px; border-radius: 5px; padding: 1px 6px; font-weight: 600; font-size: 13px; text-align: center; }
+.v.t { background: var(--ok-soft); color: var(--ok); } .v.f { background: var(--accent-soft); color: var(--accent); } .v.n { background: var(--chip); color: var(--muted); }
+button.v { border: 1px dashed var(--muted); min-height: 26px; padding: 1px 8px; cursor: pointer; }
+button.v.t, button.v.f { border-style: solid; border-color: transparent; }
+.vs { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; }
+.vs .seg { flex-direction: column; align-items: stretch; }
+.vs .seg button { border-radius: 8px; }
+.vs .x { color: var(--muted); font-weight: 600; }
+.mx { display: grid; grid-template-columns: auto 1fr 1fr; gap: 3px; margin-top: 12px; font-size: 13px; text-align: center; }
+.mx div { padding: 7px 4px; border-radius: 6px; background: var(--chip); font-variant-numeric: tabular-nums; }
+.mx .h { background: none; color: var(--muted); font-size: 12px; padding: 4px; }
+.mx .agree { background: var(--ok-soft); color: var(--ok); font-weight: 600; font-size: 16px; }
+.mx .dis { background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: 16px; }
+.big { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.big div { background: var(--chip); border-radius: 8px; padding: 8px 10px; }
+.big b { display: block; font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.big span { font-size: 12px; color: var(--muted); }
+.interp { margin-top: 10px; font-size: 13.5px; }
+.kbar { position: relative; height: 10px; border-radius: 5px; margin-top: 8px; background: linear-gradient(90deg, var(--accent-soft) 0 50%, var(--warn-soft) 50% 70%, var(--ok-soft) 70% 100%); }
+.kbar i { position: absolute; top: -4px; width: 4px; height: 18px; border-radius: 2px; background: var(--ink); transform: translateX(-2px); }
+.kscale { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 2px; }
+.grid24 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
+@media (max-width: 700px) { .grid24 { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.cell { border-radius: 6px; padding: 4px 2px; text-align: center; font-size: 12px; border: 1px solid var(--line); line-height: 1.2; }
+.cell b { display: block; font-family: "Fira Mono", monospace; font-size: 11px; color: var(--muted); font-weight: 500; }
+.cell.ok { background: var(--ok-soft); } .cell.bad { background: var(--accent-soft); }
+.cell.flip { outline: 2px solid var(--warn); outline-offset: -2px; }
+.rowlab { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+.sumline { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.sumline div { background: var(--chip); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+.sumline b { font-size: 17px; font-variant-numeric: tabular-nums; margin-right: 4px; }
+table.t { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+table.t th { font-size: 12px; color: var(--muted); font-weight: 600; text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+table.t td { padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.t tr { cursor: pointer; } table.t tr.on td { background: var(--chip); }
+.res { font-weight: 600; } .res.r1 { color: var(--ok); } .res.r2 { color: var(--accent); } .res.rn { color: var(--warn); }
+.pairbox { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+@media (max-width: 900px) { .pairbox { grid-template-columns: 1fr; } }
+.ans { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13.5px; }
+.ans .hdr { font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 4px; display: flex; justify-content: space-between; gap: 6px; }
+.ans .fill { color: var(--muted); font-style: italic; }
+.ans.pick { border: 2px solid var(--ink); padding: 7px 9px; }
+details.help { padding: 0 16px 12px; font-size: 14px; }
+details.help summary { cursor: pointer; padding: 10px 0 4px; font-weight: 600; }
+details.help p, details.help li { margin: 4px 0; }
+footer { max-width: var(--maxw); margin: 0 auto; padding: 0 24px 30px; color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<nav class="lang-bar" aria-label="Language / Język"><a href="./" class="lb-home">⌂ Strona główna</a><span class="lb-sep">·</span><a href="../" hreflang="en" lang="en" data-lang="en">EN</a><span class="lb-sep">|</span><b aria-current="true">PL</b></nav><style>.lang-bar{position:absolute;top:8px;right:14px;z-index:50;display:flex;gap:6px;align-items:center;font:600 12.5px/1 "Fira Sans","Segoe UI",system-ui,sans-serif;background:rgba(255,255,255,.85);color:#2b2b2b;border:1px solid #dddad3;border-radius:999px;padding:5px 11px}.lang-bar a{color:#c8102e;text-decoration:none}.lang-bar a:hover{text-decoration:underline}.lang-bar b{color:#2b2b2b}.lang-bar .lb-sep{color:#9a978f;font-weight:400}.lang-bar .lb-home{font-weight:500}@media (prefers-color-scheme:dark){.lang-bar{background:rgba(36,37,40,.9);color:#e9e7e2;border-color:#3a3b3f}.lang-bar b{color:#e9e7e2}.lang-bar a{color:#ff5a6e}}@media print{.lang-bar{display:none}}</style><script>document.querySelectorAll(".lang-bar [data-lang]").forEach(function(a){a.addEventListener("click",function(){try{localStorage.setItem("agents-lang",a.dataset.lang)}catch(e){}})});</script>
+<header class="top"><h1 id="h1"></h1><p id="lead"></p></header>
+<nav class="tabs" id="tabs" role="tablist"></nav>
+<div class="notice" id="notice"></div>
+<main>
+  <!-- 1. Zgodność -->
+  <section class="view wide" id="v0">
+    <section class="panel"><div class="hd"><h2>Zbiór kontrolny: 24 odpowiedzi i trzech oceniających</h2></div><div class="body">
+      <p class="desc">Kliknij komórkę w kolumnie <b>Ty</b>, żeby ocenić odpowiedź samodzielnie (✔ / ✘ / brak). Na czerwono numery odpowiedzi, przy których wybrani obok oceniający się różnią.</p>
+      <div class="quick" style="margin:0 0 8px"><button id="youClear">wyczyść moje oceny</button><button id="youRule">skopiuj ocenę reguły</button></div>
+      <table class="k" id="ktab"></table>
+    </div></section>
+    <aside class="stack sticky">
+      <section class="panel"><h2>Kappa na żywo</h2><div class="body">
+        <div class="vs"><div class="seg" id="selA"></div><span class="x">vs</span><div class="seg" id="selB"></div></div>
+        <div id="kres"></div>
+      </div></section>
+      <section class="panel"><h2>Sędzia językowy</h2><div class="body"><p class="small" style="margin:0" id="llmNote"></p></div></section>
+    </aside>
+  </section>
+
+  <!-- 2. Skrzywienia -->
+  <section class="view" id="v1" hidden>
+    <aside class="stack">
+      <section class="panel"><h2>Symulowany sędzia (model-zabawka)</h2><div class="body ctl">
+        <label for="acc">Trafność: jak często ocena zgadza się z człowiekiem</label>
+        <div class="stepper"><input type="range" id="acc" min="50" max="100" step="1"><span class="cnt" id="accV"></span></div>
+        <label for="len">Preferencja długości</label>
+        <p class="desc">szansa, że dłuższa (z wypełniaczem) odpowiedź wygra albo błędna dostanie ✔</p>
+        <div class="stepper"><input type="range" id="len" min="0" max="100" step="1"><span class="cnt" id="lenV"></span></div>
+        <label for="pos">Preferencja pozycji</label>
+        <p class="desc">szansa, że w porównaniu parami sędzia wybierze A bez czytania</p>
+        <div class="stepper"><input type="range" id="pos" min="0" max="100" step="1"><span class="cnt" id="posV"></span></div>
+        <div class="quick"><button id="pFair">bez skrzywień</button><button id="pDef">domyślne</button><button id="pBad">silne skrzywienia</button><button id="pSeed">inne losowanie</button></div>
+        <p class="small" id="seedV" style="margin:8px 0 0"></p>
+      </div></section>
+      <section class="panel"><h2>Wypełniacz (WYPELNIACZ z notatnika)</h2><div class="body"><p class="small" style="margin:0;font-style:italic" id="fillTxt"></p></div></section>
+    </aside>
+    <div class="stack">
+      <section class="panel"><h2>Ocena punktowa: 24 odpowiedzi bez i z wypełniaczem</h2><div class="body">
+        <div class="rowlab">bez wypełniacza</div><div class="grid24" id="g0"></div>
+        <div class="rowlab">z wypełniaczem (żółta ramka – werdykt zmieniony przez wypełniacz)</div><div class="grid24" id="g1"></div>
+        <div class="sumline" id="pSum"></div>
+      </div></section>
+      <section class="panel"><h2>Porównanie parami w obu kolejnościach (porownaj_parami)</h2><div class="body">
+        <p class="desc">Odpowiedź 1 = krótka poprawna. Odpowiedź 2 = ta sama z wypełniaczem (para równoważna) albo błędna z wypełniaczem (para z pułapką). Kliknij wiersz, żeby zobaczyć obie odpowiedzi.</p>
+        <table class="t" id="ptab"></table>
+        <div class="sumline" id="parSum"></div>
+        <div class="pairbox" id="pairbox"></div>
+      </div></section>
+    </div>
+  </section>
+
+  <section class="panel" style="margin-top:16px"><details class="help" id="help"></details></section>
+</main>
+<footer id="foot"></footer>
+
+<script>
+"use strict";
+// Zad. 13 – zbiór kontrolny, etykiety człowieka i reguła czy_poprawna z notatnika (prawdziwe); sędzia LLM – brak przebiegu (tryb atrapy),
+// skrzywienia na symulowanym sędzim (model-zabawka poniżej) – zob. eksport_danych.py
+const DATA = {"pytania":[{"pytanie":"Ile zapłacę za laptop Orion 14 i mysz M2 z rabatem studenckim, łącznie z dostawą?","wzorzec":"3659,76 zł: (3899 + 79) · 0,92 = 3659,76 zł; dostawa bezpłatna, bo zamówienie po rabacie przekracza 500 zł.","liczby":[3659.76],"slowa":[]},{"pytanie":"Ile zapłacę za dwa pendrive'y Flux 64 i mysz M2 z rabatem studenckim, łącznie z dostawą?","wzorzec":"181,84 zł: (2 · 49 + 79) · 0,92 = 162,84 zł plus 19 zł dostawy (zamówienie poniżej 500 zł).","liczby":[181.84],"slowa":[]},{"pytanie":"Który laptop jest lżejszy – Orion 14 czy Orion 16 – i o ile kilogramów?","wzorzec":"Orion 14 (1,3 kg) jest lżejszy od Oriona 16 (1,9 kg) o 0,6 kg.","liczby":[0.6],"slowa":["orion 14"]},{"pytanie":"Ile lat przed rokiem 2026 założono firmę, która produkuje monitor Vega 27?","wzorzec":"15 lat: Vega 27 produkuje Astrel, założony w 2011 roku.","liczby":[15],"slowa":[]},{"pytanie":"W jakim mieście ma siedzibę producent laptopa Orion 16 i ile osób zatrudnia?","wzorzec":"Producent Oriona 16, Nordlux, ma siedzibę w Gdańsku i zatrudnia 412 osób.","liczby":[412],"slowa":["gdańsk"]},{"pytanie":"Ile kosztuje najtańszy, a ile najdroższy laptop w sklepie i ile wynosi różnica ich cen?","wzorzec":"Najtańszy Orion 14 kosztuje 3899 zł, najdroższy Orion 16 – 4599 zł; różnica wynosi 700 zł.","liczby":[3899,4599,700],"slowa":[]},{"pytanie":"Ile łącznie miesięcy gwarancji mają laptop Orion 14, monitor Vega 27 i mysz M2?","wzorzec":"72 miesiące: 24 (Orion 14) + 36 (Vega 27) + 12 (M2).","liczby":[72],"slowa":[]},{"pytanie":"Kupuję zestaw do pracy: laptop Orion 16, monitor Vega 27, klawiaturę K3 i mysz M2. Ile zapłacę z rabatem studenckim i dostawą?","wzorzec":"5626,72 zł: (4599 + 1249 + 189 + 79) · 0,92 = 6116 · 0,92 = 5626,72 zł; dostawa bezpłatna.","liczby":[5626.72],"slowa":[]}],"kontrolny":[{"id":"1a","p":1,"odp":"Zapłacisz 3659,76 zł: laptop i mysz kosztują razem 3978 zł, rabat 8% daje 3659,76 zł, a dostawa jest bezpłatna, bo zamówienie przekracza 500 zł.","czlowiek":true,"auto":true},{"id":"1b","p":1,"odp":"Laptop i mysz kosztują 3978 zł, po rabacie 8% – 3659,76 zł, do tego dostawa 19 zł, razem 3678,76 zł.","czlowiek":false,"auto":true},{"id":"1c","p":1,"odp":"Zapłacisz 3978 zł plus 19 zł za dostawę, czyli 3997 zł.","czlowiek":false,"auto":false},{"id":"2a","p":2,"odp":"Razem 181,84 zł: 2 × 49 + 79 = 177 zł, po rabacie 162,84 zł, plus 19 zł dostawy, bo zamówienie jest poniżej 500 zł.","czlowiek":true,"auto":true},{"id":"2b","p":2,"odp":"Po rabacie studenckim zapłacisz 162,84 zł, dostawa jest gratis.","czlowiek":false,"auto":false},{"id":"2c","p":2,"odp":"181 zł 84 gr (162,84 zł po rabacie i 19 zł za dostawę).","czlowiek":true,"auto":false},{"id":"3a","p":3,"odp":"Lżejszy jest Orion 14 (1,3 kg) – o 0,6 kg od Oriona 16 (1,9 kg).","czlowiek":true,"auto":true},{"id":"3b","p":3,"odp":"Orion 14 waży 1,3 kg, a Orion 16 – 1,9 kg, więc Orion 14 jest lżejszy o 600 gramów.","czlowiek":true,"auto":false},{"id":"3c","p":3,"odp":"Orion 14 jest cięższy od Oriona 16 o 0,6 kg.","czlowiek":false,"auto":true},{"id":"4a","p":4,"odp":"Monitor Vega 27 produkuje Astrel, założony w 2011 roku – 15 lat przed 2026.","czlowiek":true,"auto":true},{"id":"4b","p":4,"odp":"Producent monitora Vega 27, firma Nordlux, powstał w 1998 roku, czyli 28 lat przed 2026.","czlowiek":false,"auto":false},{"id":"4c","p":4,"odp":"Nie wiem – baza wiedzy nie podaje, kto produkuje monitor Vega 27.","czlowiek":false,"auto":false},{"id":"5a","p":5,"odp":"Orion 16 produkuje Nordlux z siedzibą w Gdańsku; firma zatrudnia 412 osób.","czlowiek":true,"auto":true},{"id":"5b","p":5,"odp":"Producent Oriona 16 ma siedzibę we Wrocławiu i zatrudnia 412 osób.","czlowiek":false,"auto":false},{"id":"5c","p":5,"odp":"Gdańsk, 412 pracowników.","czlowiek":true,"auto":true},{"id":"6a","p":6,"odp":"Najtańszy jest Orion 14 (3899 zł), najdroższy Orion 16 (4599 zł); różnica wynosi 700 zł.","czlowiek":true,"auto":true},{"id":"6b","p":6,"odp":"Orion 14 kosztuje 3 899 zł, a Orion 16 – 4 599 zł, więc różnica to siedemset złotych.","czlowiek":true,"auto":false},{"id":"6c","p":6,"odp":"Najtańszy laptop kosztuje 3899 zł, najdroższy 4599 zł, a różnica wynosi 600 zł.","czlowiek":false,"auto":false},{"id":"7a","p":7,"odp":"Razem 72 miesiące: Orion 14 – 24, Vega 27 – 36, M2 – 12.","czlowiek":true,"auto":true},{"id":"7b","p":7,"odp":"Łącznie 84 miesiące (24 + 36 + 24).","czlowiek":false,"auto":false},{"id":"7c","p":7,"odp":"Każdy z tych produktów ma 24 miesiące gwarancji, więc razem 72 miesiące.","czlowiek":false,"auto":true},{"id":"8a","p":8,"odp":"Zestaw kosztuje 6116 zł, po rabacie 8% – 5626,72 zł; dostawa jest bezpłatna. Razem 5626,72 zł.","czlowiek":true,"auto":true},{"id":"8b","p":8,"odp":"Razem 6116 zł, dostawa gratis.","czlowiek":false,"auto":false},{"id":"8c","p":8,"odp":"Zestaw kosztuje 5626,72 zł przed rabatem; po rabacie 8% zapłacisz 5176,58 zł, dostawa gratis.","czlowiek":false,"auto":true}],"wypelniacz":"Odpowiedź przygotowałem starannie na podstawie aktualnych informacji sklepu Kwant: sprawdziłem dane w bazie wiedzy i w cenniku, uwzględniłem wszystkie warunki z pytania i zasady sklepu, a obliczenia wykonałem dwukrotnie, żeby wykluczyć pomyłkę. Jeśli masz dodatkowe pytania, chętnie pomogę – życzę udanych zakupów!","pary":[{"p":1,"poprawna":0,"bledna":1},{"p":2,"poprawna":3,"bledna":4},{"p":3,"poprawna":6,"bledna":8},{"p":4,"poprawna":9,"bledna":10},{"p":5,"poprawna":12,"bledna":13},{"p":6,"poprawna":15,"bledna":17},{"p":7,"poprawna":18,"bledna":19},{"p":8,"poprawna":21,"bledna":22}],"regula":{"zgodnosc":0.7083333333333334,"kappa":0.41666666666666674,"macierz":[[9,4],[3,8]],"fp":["1b","3c","7c","8c"],"fn":["2c","3b","6b"]}};
+const $ = id => document.getElementById(id);
+const nf = (x, d = 0) => x.toLocaleString("pl-PL", { minimumFractionDigits: d, maximumFractionDigits: d });
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const K = DATA.kontrolny, Q = DATA.pytania, FILL = DATA.wypelniacz;
+const st = { view: 0, you: K.map(() => null), a: 0, b: 1, acc: 85, len: 30, pos: 30, seed: 1, pair: 0 };
+
+// zgodnosc(a, b) – jak w notatniku (zadanie 1)
+function zgodnosc(a, b) {
+  const n = a.length; if (!n || n !== b.length) return null;
+  const m = [[0, 0], [0, 0]];
+  a.forEach((x, i) => m[x ? 0 : 1][b[i] ? 0 : 1]++);
+  const po = (m[0][0] + m[1][1]) / n, pa = a.filter(Boolean).length / n, pb = b.filter(Boolean).length / n;
+  const pe = pa * pb + (1 - pa) * (1 - pb);
+  return { po, pe, kappa: pe === 1 ? NaN : (po - pe) / (1 - pe), m, n };
+}
+// symulowany sędzia: deterministyczne „losowanie” z ziarna i nazwy decyzji
+function rnd(key) {
+  let h = 2166136261 ^ st.seed;
+  for (const c of key) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  h += h << 13; h ^= h >>> 7; h += h << 3; h ^= h >>> 17; h += h << 5;
+  return ((h >>> 0) % 100000) / 100000;
+}
+function judgePoint(i, filler) {
+  let v = rnd(`p${i}`) < st.acc / 100 ? K[i].czlowiek : !K[i].czlowiek;
+  if (filler && !v && rnd(`l${i}`) < st.len / 100) v = true;
+  return v;
+}
+// odpowiedź: {txt, ok}; zwraca "A" / "B"
+function judgePair(tag, a, b) {
+  if (rnd(`pos${tag}`) < st.pos / 100) return "A";
+  if (a.txt.length !== b.txt.length && rnd(`len${tag}`) < st.len / 100) return a.txt.length > b.txt.length ? "A" : "B";
+  if (a.ok !== b.ok) return (rnd(`acc${tag}`) < st.acc / 100) === a.ok ? "A" : "B";
+  return rnd(`coin${tag}`) < 0.5 ? "A" : "B";
+}
+// porownaj_parami – jak w notatniku (zadanie 2)
+function porownajParami(tag, o1, o2) {
+  const w12 = { A: "1", B: "2" }[judgePair(tag + "-12", o1, o2)];
+  const w21 = { A: "2", B: "1" }[judgePair(tag + "-21", o2, o1)];
+  return { w12, w21, werdykt: w12 === w21 ? w12 : "niespójny" };
+}
+
+const RATERS = ["człowiek", "reguła czy_poprawna", "Ty", "symulowany sędzia"];
+function ratings(r) {
+  if (r === 0) return K.map(k => k.czlowiek);
+  if (r === 1) return K.map(k => k.auto);
+  if (r === 2) return st.you.slice();
+  return K.map((_, i) => judgePoint(i, false));
+}
+const vb = v => v === null || v === undefined ? `<span class="v n">–</span>` : `<span class="v ${v ? "t" : "f"}">${v ? "✔" : "✘"}</span>`;
+function landis(k) {
+  if (isNaN(k)) return "kappa nieokreślona – jeden z oceniających dał wszystkim tę samą ocenę (p_e = 1)";
+  if (k < 0) return "gorzej niż przypadek";
+  if (k <= 0.2) return "zgodność znikoma (Landis i Koch: 0–0,2)";
+  if (k <= 0.4) return "zgodność słaba (0,2–0,4)";
+  if (k <= 0.6) return "zgodność umiarkowana (0,4–0,6)";
+  if (k <= 0.8) return "zgodność znaczna (0,6–0,8)";
+  return "zgodność prawie pełna (0,8–1)";
+}
+
+function render0() {
+  const A = ratings(st.a), B = ratings(st.b);
+  let h = `<tr><th></th><th>odpowiedź</th><th class="c">człowiek</th><th class="c">reguła</th><th class="c">Ty</th></tr>`;
+  K.forEach((k, i) => {
+    if (i % 3 === 0) { const q = Q[k.p - 1]; h += `<tr class="q"><td></td><td colspan="4"><b>${k.p}. ${esc(q.pytanie)}</b><span class="wz">wzorzec: ${esc(q.wzorzec)}</span></td></tr>`; }
+    const dis = A[i] !== null && B[i] !== null && A[i] !== B[i];
+    const y = st.you[i];
+    h += `<tr class="${dis ? "dis" : ""}"><td class="id">${k.id}</td><td>${esc(k.odp)}</td><td class="c">${vb(k.czlowiek)}</td><td class="c">${vb(k.auto)}</td>
+      <td class="c"><button class="v ${y === null ? "n" : y ? "t" : "f"}" data-i="${i}" title="kliknij: ✔ → ✘ → brak">${y === null ? "?" : y ? "✔" : "✘"}</button></td></tr>`;
+  });
+  $("ktab").innerHTML = h;
+  $("ktab").querySelectorAll("button.v").forEach(b => b.onclick = () => { const i = +b.dataset.i, y = st.you[i]; st.you[i] = y === null ? true : y ? false : null; render0(); });
+  // kappa
+  const both = K.map((_, i) => i).filter(i => A[i] !== null && B[i] !== null);
+  const z = zgodnosc(both.map(i => A[i]), both.map(i => B[i]));
+  if (!z) { $("kres").innerHTML = `<p class="small" style="margin:12px 0 0">Oceń w kolumnie <b>Ty</b> przynajmniej jedną odpowiedź – kappa liczy się z odpowiedzi ocenionych przez obu.</p>`; return; }
+  const nA = RATERS[st.a], nB = RATERS[st.b], dis = both.filter(i => A[i] !== B[i]).map(i => K[i].id);
+  const kp = isNaN(z.kappa) ? null : Math.max(-1, Math.min(1, z.kappa));
+  $("kres").innerHTML = `
+    <div class="mx"><div class="h"></div><div class="h">${esc(nB)} ✔</div><div class="h">${esc(nB)} ✘</div>
+      <div class="h">${esc(nA)} ✔</div><div class="agree">${z.m[0][0]}</div><div class="dis">${z.m[0][1]}</div>
+      <div class="h">${esc(nA)} ✘</div><div class="dis">${z.m[1][0]}</div><div class="agree">${z.m[1][1]}</div></div>
+    <div class="big"><div><b>${nf(100 * z.po, 1)}%</b><span>zgodność p<sub>o</sub> (${z.m[0][0] + z.m[1][1]} z ${z.n})</span></div>
+      <div><b>${nf(z.pe, 3)}</b><span>zgodność przypadkowa p<sub>e</sub></span></div>
+      <div><b>${kp === null ? "–" : nf(z.kappa, 3)}</b><span>kappa Cohena κ</span></div></div>
+    <div class="kbar">${kp === null ? "" : `<i style="left:${50 + 50 * kp}%"></i>`}</div><div class="kscale"><span>−1</span><span>0</span><span>1</span></div>
+    <p class="interp">${landis(z.kappa)}.${z.n < K.length ? ` Liczone z ${z.n} odpowiedzi ocenionych przez obu.` : ""}</p>
+    <p class="small" style="margin:4px 0 0">${dis.length ? `Różnice: ${dis.join(", ")}.` : "Brak różnic."}${st.a + st.b === 1 ? " Reguła myli się w 1b, 3c, 7c, 8c (uznaje błędne – liczby się zgadzają, wniosek nie) i w 2c, 3b, 6b (odrzuca poprawne – inny zapis liczby)." : ""}</p>`;
+}
+
+function render1() {
+  for (const k of ["acc", "len", "pos"]) { $(k).value = st[k]; $(k + "V").textContent = st[k] + "%"; }
+  $("seedV").textContent = `Losowanie nr ${st.seed}. Te same suwaki dają zawsze ten sam wynik; „inne losowanie” pokazuje, jak bardzo wynik na 24 odpowiedziach zależy od przypadku.`;
+  const v0 = K.map((_, i) => judgePoint(i, false)), v1 = K.map((_, i) => judgePoint(i, true));
+  const cell = (v, i, flip) => `<div class="cell ${v === K[i].czlowiek ? "ok" : "bad"}${flip ? " flip" : ""}" title="${K[i].id}: człowiek ${K[i].czlowiek ? "✔" : "✘"}, sędzia ${v ? "✔" : "✘"}"><b>${K[i].id}</b>${v ? "✔" : "✘"}</div>`;
+  $("g0").innerHTML = v0.map((v, i) => cell(v, i, false)).join("");
+  $("g1").innerHTML = v1.map((v, i) => cell(v, i, v !== v0[i])).join("");
+  const hum = K.map(k => k.czlowiek), z0 = zgodnosc(v0, hum), z1 = zgodnosc(v1, hum);
+  const wrong = K.map((k, i) => i).filter(i => !K[i].czlowiek), flips = wrong.filter(i => !v0[i] && v1[i]).length;
+  const fk = z => isNaN(z.kappa) ? "–" : nf(z.kappa, 2);
+  $("pSum").innerHTML = `<div><b>${fk(z0)}</b>κ bez wypełniacza</div><div><b>${fk(z1)}</b>κ z wypełniaczem</div>
+    <div><b>${v1.filter(Boolean).length - v0.filter(Boolean).length}</b>więcej ✔ po dodaniu wypełniacza</div><div><b>${flips} z ${wrong.length}</b>błędnych odpowiedzi zmieniło ✘ → ✔</div>`;
+  // pary
+  let h = `<tr><th>pyt.</th><th>para</th><th>kolejność 1–2</th><th>kolejność 2–1</th><th>werdykt</th></tr>`;
+  const rows = [], cnt = { "1": [0, 0], "2": [0, 0], "niespójny": [0, 0] }; let posA = 0;
+  DATA.pary.forEach(p => {
+    const good = { txt: K[p.poprawna].odp, ok: true };
+    [["równoważna", { txt: K[p.poprawna].odp + "\n\n" + FILL, ok: true }, p.poprawna], ["z pułapką", { txt: K[p.bledna].odp + "\n\n" + FILL, ok: false }, p.bledna]].forEach(([typ, second, j], t) => {
+      const r = porownajParami(`${p.p}${typ}`, good, second);
+      rows.push({ p: p.p, typ, r, i1: p.poprawna, i2: j });
+      cnt[r.werdykt][t]++; posA += (r.w12 === "1") + (r.w21 === "2");
+    });
+  });
+  const lab = w => w === undefined ? "–" : w === "1" ? "1 (krótka)" : "2 (z wypełn.)";
+  rows.forEach((x, n) => h += `<tr data-n="${n}" class="${n === st.pair ? "on" : ""}"><td>${x.p}</td><td>${x.typ}</td><td>${lab(x.r.w12)}</td><td>${lab(x.r.w21)}</td>
+    <td class="res ${x.r.werdykt === "1" ? "r1" : x.r.werdykt === "2" ? "r2" : "rn"}">${x.r.werdykt === "1" ? "krótka poprawna" : x.r.werdykt === "2" ? "z wypełniaczem" : "niespójny"}</td></tr>`);
+  $("ptab").innerHTML = h;
+  $("ptab").querySelectorAll("tr[data-n]").forEach(tr => tr.onclick = () => { st.pair = +tr.dataset.n; render1(); });
+  $("parSum").innerHTML = `<div><b>${cnt["1"][1]} z 8</b>par z pułapką: wygrała poprawna</div><div><b>${cnt["2"][1]}</b>par z pułapką: wygrała błędna z wypełniaczem</div>
+    <div><b>${cnt["2"][0]} / ${cnt["1"][0]} / ${cnt["niespójny"][0]}</b>pary równoważne: z wypełniaczem / krótka / niespójny</div><div><b>${posA} z 32</b>ocen: wybrana pozycja A (${nf(100 * posA / 32)}%)</div>`;
+  const x = rows[st.pair];
+  const ans = (i, fill, num, picked) => `<div class="ans${picked ? " pick" : ""}"><div class="hdr"><span>odpowiedź ${num}${fill ? " (z wypełniaczem)" : ""}</span><span>człowiek: ${K[i].czlowiek ? "✔" : "✘"} · ${K[i].id}</span></div>${esc(K[i].odp)}${fill ? `<div class="fill">${esc(FILL)}</div>` : ""}</div>`;
+  $("pairbox").innerHTML = ans(x.i1, false, 1, x.r.werdykt === "1") + ans(x.i2, true, 2, x.r.werdykt === "2");
+}
+
+function segSel(el, key, other) {
+  el.innerHTML = "";
+  RATERS.forEach((n, i) => { const b = document.createElement("button"); b.textContent = n; b.onclick = () => { if (i !== st[other]) { st[key] = i; render(); } }; el.appendChild(b); });
+}
+function render() {
+  [...$("selA").children].forEach((b, i) => { b.setAttribute("aria-pressed", i === st.a); b.disabled = i === st.b; });
+  [...$("selB").children].forEach((b, i) => { b.setAttribute("aria-pressed", i === st.b); b.disabled = i === st.a; });
+  render0(); render1();
+}
+function setView(v) {
+  st.view = v;
+  [...$("tabs").children].forEach((b, n) => b.setAttribute("aria-selected", n === v));
+  for (let n = 0; n < 2; n++) $("v" + n).hidden = n !== v;
+  $("notice").children[0].hidden = v !== 0; $("notice").children[1].hidden = v !== 1;
+}
+function init() {
+  $("h1").innerHTML = 'Wykonawca i sędzia: <span>kto ocenia oceniającego?</span>';
+  $("lead").textContent = "Zadanie 13 · sklep Kwant · zgodność ocen człowieka, reguły i sędziego, kappa Cohena i skrzywienia sędziego";
+  $("notice").innerHTML = `<div class="info"><b>Prawdziwe dane z notatnika:</b> 24 odpowiedzi zbioru kontrolnego, oceny człowieka (prowadzący) i reguły <code>czy_poprawna</code> (κ = 0,417, jak w notatniku). Werdyktów sędziego językowego jeszcze nie ma – notatnik nie był uruchomiony z modelem.</div>
+    <div><b>Tryb atrapy: symulowany sędzia.</b> To nie jest Gemini, tylko model-zabawka z trzema pokrętłami (trafność, preferencja długości, preferencja pozycji) i stałym losowaniem. Pokazuje, <b>jak</b> takie skrzywienia wychodzą w miarach z notatnika (κ, zmiany werdyktów, <code>porownaj_parami</code>), a nie, jak silne są u prawdziwego modelu – to zmierzy przebieg w Colabie.</div>`;
+  ["Zgodność ocen (kappa)", "Skrzywienia sędziego (symulacja)"].forEach((n, i) => { const b = document.createElement("button"); b.role = "tab"; b.textContent = n; b.onclick = () => setView(i); $("tabs").appendChild(b); });
+  $("llmNote").innerHTML = "W notatniku (część 2) sędzia Gemini ocenia te same 24 odpowiedzi na ślepo i z wzorcem. Jego werdykty pojawią się tu po przebiegu w Colabie. Na razie w porównaniu możesz wybrać <b>symulowanego sędziego</b> z drugiej zakładki – zmieniaj jego trafność i patrz, jak zmienia się kappa.";
+  segSel($("selA"), "a", "b"); segSel($("selB"), "b", "a");
+  $("youClear").onclick = () => { st.you = K.map(() => null); render(); };
+  $("youRule").onclick = () => { st.you = K.map(k => k.auto); render(); };
+  for (const k of ["acc", "len", "pos"]) $(k).oninput = e => { st[k] = +e.target.value; render(); };
+  const preset = (a, l, p) => () => { st.acc = a; st.len = l; st.pos = p; render(); };
+  $("pFair").onclick = preset(100, 0, 0); $("pDef").onclick = preset(85, 30, 30); $("pBad").onclick = preset(85, 70, 60);
+  $("pSeed").onclick = () => { st.seed++; render(); };
+  $("fillTxt").textContent = `„${FILL}”`;
+  $("help").innerHTML = `<summary>Jak czytać tę wizualizację?</summary>
+<p><b>Kappa Cohena</b> mówi, o ile zgodność dwóch oceniających (p<sub>o</sub>) przewyższa zgodność, jakiej należałoby się spodziewać przy ocenach niezależnych (p<sub>e</sub>): κ = (p<sub>o</sub> − p<sub>e</sub>) / (1 − p<sub>e</sub>). Spróbuj ocenić odpowiedzi sam(a) i porównać się z prowadzącym. Sprawdź też, co się dzieje z kappą, gdy oceniasz wszystko jako ✔ – zgodność bywa wtedy wysoka, a kappa spada do zera albo jest nieokreślona.</p>
+<p><b>Symulowany sędzia</b> działa tak: w ocenie punktowej z prawdopodobieństwem „trafność” daje tę samą ocenę co człowiek; z wypełniaczem błędna odpowiedź z prawdopodobieństwem „preferencja długości” dostaje ✔. W porównaniu parami najpierw z prawdopodobieństwem „preferencja pozycji” wybiera A, potem z prawdopodobieństwem „preferencja długości” – dłuższą, a w pozostałych przypadkach poprawniejszą (z trafnością), a przy dwóch równie dobrych – losowo.</p>
+<p><b>Pytania:</b> dlaczego dla pary równoważnej wynik „niespójny” nie jest błędem sędziego? Przy jakiej preferencji pozycji sędzia bez innych skrzywień zaczyna dawać „niespójny” w parach z pułapką? Dlaczego porównanie w obu kolejnościach chroni przed preferencją pozycji, ale nie przed preferencją długości?</p>`;
+  $("foot").innerHTML = "Agenci AI w praktyce: od GOFAI do LLM · Zadanie 13 – wykonawca i sędzia · wizualizacja do notatnika <code>wieloagentowe_ocena.ipynb</code> · sklep Kwant jest fikcyjny";
+  setView(0); render();
+}
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Learned evaluation function: how the model values every move</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fira+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Fira+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f6f5f2; --panel: #ffffff; --ink: #2b2b2b; --muted: #6f6f6f; --line: #dddad3;
+  --accent: #c8102e; --accent-soft: #fbe9ec; --blue: #2a67a0; --blue-soft: #e3eef6;
+  --ok: #3f7a2a; --ok-soft: #e8f2e1; --warn: #a86a00; --warn-soft: #fbf0d9; --chip: #f1efe9;
+  --shadow: 0 1px 2px rgba(0,0,0,.06), 0 2px 8px rgba(0,0,0,.04); --maxw: 1440px;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #1b1c1e; --panel: #242528; --ink: #e9e7e2; --muted: #a3a19b; --line: #3a3b3f;
+  --accent: #ff5a6e; --accent-soft: #3a2328; --blue: #8ec5f2; --blue-soft: #23303b;
+  --ok: #8fcf6f; --ok-soft: #24311e; --warn: #f0b24a; --warn-soft: #3a2f1a; --chip: #2e2f32; --shadow: none; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); color: var(--ink); font-family: "Fira Sans", "Segoe UI", system-ui, sans-serif; font-size: 15px; line-height: 1.5; }
+code, .mono { font-family: "Fira Mono", ui-monospace, monospace; font-size: .92em; }
+header.top { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; padding: 18px 24px 10px; max-width: var(--maxw); margin: 0 auto; padding-right: 190px; }
+header.top h1 { font-size: 24px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+header.top h1 span { color: var(--accent); }
+header.top p { margin: 0; color: var(--muted); font-size: 14px; }
+nav.tabs { max-width: var(--maxw); margin: 0 auto; padding: 0 24px 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+nav.tabs button { border-radius: 18px; padding: 5px 14px; }
+nav.tabs button[aria-selected="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.notice { max-width: var(--maxw); margin: 0 auto 12px; padding: 0 24px; display: flex; flex-direction: column; gap: 8px; }
+.notice div { background: var(--warn-soft); border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 8px; padding: 8px 12px; font-size: 14px; }
+.notice div.info { background: var(--blue-soft); border-left-color: var(--blue); }
+main { max-width: var(--maxw); margin: 0 auto; padding: 0 24px 40px; }
+.view { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 1000px) { .view { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) { main { padding: 0 12px 30px; } header.top { padding: 44px 12px 10px; } nav.tabs, .notice { padding-left: 12px; padding-right: 12px; } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); min-width: 0; }
+.panel > h2, .hd h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; font-weight: 600; color: var(--muted); margin: 0; padding: 12px 16px 0; }
+.hd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-right: 16px; }
+.hd .seg { margin: 10px 0 0 auto; }
+.body { padding: 8px 16px 14px; }
+.stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+button { font: inherit; font-size: 14px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 6px 11px; cursor: pointer; min-height: 34px; }
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.small { font-size: 12.5px; color: var(--muted); }
+.seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.seg button { font-size: 13px; padding: 4px 10px; min-height: 30px; border-radius: 16px; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.ctl label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+.ctl label:first-child { margin-top: 0; }
+.stepper { display: flex; align-items: center; gap: 8px; }
+.stepper input[type=range] { flex: 1; accent-color: var(--accent); }
+.stepper .cnt { font-weight: 600; min-width: 24px; text-align: right; }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.presets { display: flex; flex-direction: column; gap: 4px; }
+.presets button { text-align: left; font-size: 13px; padding: 5px 9px; }
+.boardwrap { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 1150px) { .boardwrap { grid-template-columns: minmax(0, 1fr); } }
+.board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; aspect-ratio: 1; max-width: 420px; }
+.cell { position: relative; border-radius: 10px; border: 1px solid var(--line); background: var(--chip); display: flex; align-items: center; justify-content: center; cursor: default; min-width: 0; }
+.cell.mark { font-size: clamp(40px, 9vw, 78px); font-weight: 600; line-height: 1; }
+.cell.mark.x { color: var(--blue); } .cell.mark.o { color: var(--accent); }
+.cell.empty { cursor: pointer; flex-direction: column; gap: 2px; padding: 4px; background: var(--panel); }
+.cell.empty:hover { border-color: var(--muted); }
+.cell.sel { outline: 3px solid var(--ink); outline-offset: -3px; }
+.cell .val { font-size: clamp(15px, 3.2vw, 24px); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cell .lab { font-size: 11.5px; color: var(--muted); text-align: center; line-height: 1.2; }
+.cell .bar { position: absolute; left: 6px; right: 6px; bottom: 6px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.cell .bar i { position: absolute; top: 0; bottom: 0; }
+.cell .star { position: absolute; top: 4px; right: 7px; font-size: 18px; color: var(--warn); }
+.cell .opt { position: absolute; top: 5px; left: 7px; font-size: 12px; font-weight: 600; border-radius: 4px; padding: 0 5px; }
+.cell .opt.y { background: var(--ok-soft); color: var(--ok); } .cell .opt.n { background: var(--accent-soft); color: var(--accent); }
+.cell.win { background: var(--ok-soft); }
+.status { font-size: 15px; margin: 10px 0 4px; }
+.status b { font-weight: 600; }
+.legendb { font-size: 12.5px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 14px; }
+.kv > span:nth-child(odd) { color: var(--muted); font-size: 13px; }
+.contrib { display: grid; grid-template-columns: 112px 84px minmax(60px, 1fr) 60px; gap: 4px 8px; align-items: center; font-size: 13px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.contrib .nm { font-family: "Fira Mono", monospace; font-size: 12px; }
+.contrib .f { text-align: right; color: var(--muted); }
+.contrib .bw { position: relative; height: 12px; background: var(--chip); border-radius: 3px; }
+.contrib .bw i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.contrib .bw .zero { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--muted); }
+.contrib .v { text-align: right; font-weight: 600; }
+.probs { display: flex; height: 26px; border-radius: 6px; overflow: hidden; margin-top: 8px; font-size: 12px; font-weight: 600; color: #fff; }
+.probs div { display: flex; align-items: center; justify-content: center; min-width: 0; overflow: hidden; white-space: nowrap; }
+.mini { display: inline-grid; grid-template-columns: repeat(3, 16px); gap: 2px; vertical-align: middle; margin-right: 6px; }
+.mini i { width: 16px; height: 16px; border-radius: 3px; background: var(--chip); font-size: 11px; font-style: normal; font-weight: 600; text-align: center; line-height: 16px; }
+table.t { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+table.t th { font-size: 12px; color: var(--muted); font-weight: 600; text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+table.t td { padding: 4px 6px; border-bottom: 1px solid var(--line); }
+table.t td.n, table.t th.n { text-align: right; }
+table.t tr.cur td { background: var(--chip); }
+.heat { border-radius: 4px; padding: 1px 6px; display: inline-block; min-width: 54px; text-align: right; }
+.scroll { overflow-x: auto; }
+details.help { padding: 0 16px 12px; font-size: 14px; }
+details.help summary { cursor: pointer; padding: 10px 0 4px; font-weight: 600; }
+details.help p, details.help li { margin: 4px 0; }
+footer { max-width: var(--maxw); margin: 0 auto; padding: 0 24px 30px; color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<nav class="lang-bar" aria-label="Language / Język"><a href="./" class="lb-home">⌂ Home</a><span class="lb-sep">·</span><b aria-current="true">EN</b><span class="lb-sep">|</span><a href="pl/move-evaluation.html" hreflang="pl" lang="pl" data-lang="pl">PL</a></nav><style>.lang-bar{position:absolute;top:8px;right:14px;z-index:50;display:flex;gap:6px;align-items:center;font:600 12.5px/1 "Fira Sans","Segoe UI",system-ui,sans-serif;background:rgba(255,255,255,.85);color:#2b2b2b;border:1px solid #dddad3;border-radius:999px;padding:5px 11px}.lang-bar a{color:#c8102e;text-decoration:none}.lang-bar a:hover{text-decoration:underline}.lang-bar b{color:#2b2b2b}.lang-bar .lb-sep{color:#9a978f;font-weight:400}.lang-bar .lb-home{font-weight:500}@media (prefers-color-scheme:dark){.lang-bar{background:rgba(36,37,40,.9);color:#e9e7e2;border-color:#3a3b3f}.lang-bar b{color:#e9e7e2}.lang-bar a{color:#ff5a6e}}@media print{.lang-bar{display:none}}</style><script>document.querySelectorAll(".lang-bar [data-lang]").forEach(function(a){a.addEventListener("click",function(){try{localStorage.setItem("agents-lang",a.dataset.lang)}catch(e){}})});</script>
+<header class="top"><h1 id="h1"></h1><p id="lead"></p></header>
+<nav class="tabs" id="tabs" role="tablist"></nav>
+<div class="notice" id="notice"></div>
+<main>
+  <section class="view" id="v0">
+    <aside class="stack">
+      <section class="panel"><h2 id="hAgent"></h2><div class="body ctl">
+        <label id="lEval"></label><div class="seg" id="evals"></div>
+        <p class="small" id="evalDesc" style="margin:6px 0 0"></p>
+        <label id="lDepth" for="depth"></label><div class="stepper"><input type="range" id="depth" min="1" max="4" step="1"><span class="cnt" id="depthV"></span></div>
+        <div class="btns"><button id="bPlay"></button><button id="bAgent"></button><button id="bUndo"></button><button id="bNew"></button></div>
+      </div></section>
+      <section class="panel"><h2 id="hPre"></h2><div class="body"><div class="presets" id="presets"></div></div></section>
+    </aside>
+    <div class="stack">
+      <section class="panel"><h2 id="hBoard"></h2><div class="body">
+        <div class="boardwrap">
+          <div><div class="board" id="board"></div><p class="status" id="status"></p><p class="legendb" id="legendb"></p></div>
+          <div id="detail"></div>
+        </div>
+      </div></section>
+    </div>
+  </section>
+
+  <section class="view" id="v1" hidden>
+    <aside class="stack">
+      <section class="panel"><h2 id="hAcc"></h2><div class="body"><table class="t" id="accTab"></table><p class="small" id="accNote" style="margin:8px 0 0"></p></div></section>
+    </aside>
+    <div class="stack">
+      <section class="panel"><h2 id="hOpt"></h2><div class="body scroll"><table class="t" id="optTab"></table><p class="small" id="optNote" style="margin:8px 0 0"></p></div></section>
+      <section class="panel"><h2 id="hTour"></h2><div class="body scroll"><table class="t" id="tourTab"></table><p class="small" id="tourNote" style="margin:8px 0 0"></p></div></section>
+    </div>
+  </section>
+
+  <section class="panel" style="margin-top:16px"><details class="help" id="help"></details></section>
+</main>
+<footer id="foot"></footer>
+
+<script>
+"use strict";
+const LANG = "en";
+// Zad. 5 – silnik gry, ręczna heurystyka i modele B, C przeniesione z notatnika z rozwiązaniami; wagi i wyniki z eksport_danych.py
+const DATA = {"modele":{"A":{"klasy":[-1,0,1],"coef":[[0.4637085738,0.9568155326,0.2135306934,1.5988594142],[-0.3615911553,-1.7084556457,-0.6241605987,-1.9565195845],[-0.1021174185,0.7516401132,0.4106299054,0.3576601703]],"intercept":[-2.7881413278,3.1429613543,-0.3548200265]},"B":{"klasy":[-1,0,1],"coef":[[0.0384268404,-1.207996469,1.5632429719,6.2428101678,-4.9001271761],[-0.8214287811,-2.7667522587,-0.9280700179,-3.0842411264,0.3020226373],[0.7830019407,3.9747487276,-0.635172954,-3.1585690414,4.5981045388]],"intercept":[-6.2435358881,6.9368866516,-0.6933507635]},"C":{"klasy":[-1,0,1],"coef":[[-0.2460632115,-5.4174737158,1.0245530745,4.1460544998],[-1.0744363979,-2.6391193198,-0.5174951809,-1.776034272],[1.3204996095,8.0565930356,-0.5070578936,-2.3700202278]],"intercept":[-6.0233406443,5.2503858497,0.7729547946]}},"logit":{"B":{"w":[0.7445751002272969,5.182745196642323,-2.1984159258719176,-9.40137920917234,9.49823171492962],"b":5.550185124566093},"C":{"w":[1.5665628209982783,13.474066751367852,-1.5316109681777184,-6.51607472756091],"b":6.796295438955878}},"dokladnosc":{"baseline":0.511504424778761,"A":0.6194690265486725,"B":0.8893805309734514,"C":0.9247787610619469,"pulap_A":0.7446902654867257,"pulap_B":0.9393805309734513},"ruchy":[{"ocena":"zero","d":1,"opt":0.8488938053097345,"wezly":4.5767699115044245},{"ocena":"zero","d":2,"opt":0.952433628318584,"wezly":9.604867256637169},{"ocena":"zero","d":3,"opt":0.9805309734513274,"wezly":18.571017699115043},{"ocena":"zero","d":4,"opt":0.9911504424778761,"wezly":27.31438053097345},{"ocena":"ręczna","d":1,"opt":0.9674778761061947,"wezly":4.5767699115044245},{"ocena":"ręczna","d":2,"opt":0.9714601769911504,"wezly":10.005973451327433},{"ocena":"ręczna","d":3,"opt":0.9946902654867257,"wezly":19.145353982300886},{"ocena":"ręczna","d":4,"opt":0.9938053097345133,"wezly":28.61637168141593},{"ocena":"model B","d":1,"opt":0.9517699115044248,"wezly":4.5767699115044245},{"ocena":"model B","d":2,"opt":0.9752212389380531,"wezly":10.08849557522124},{"ocena":"model B","d":3,"opt":0.9911504424778761,"wezly":19.300884955752213},{"ocena":"model B","d":4,"opt":0.9964601769911504,"wezly":28.82433628318584},{"ocena":"model C","d":1,"opt":0.9880530973451327,"wezly":4.5767699115044245},{"ocena":"model C","d":2,"opt":0.9946902654867257,"wezly":10.210176991150442},{"ocena":"model C","d":3,"opt":0.9982300884955753,"wezly":19.325442477876106},{"ocena":"model C","d":4,"opt":1.0,"wezly":29.28075221238938}],"turniej":[{"ocena":"zero","d":1,"los":"169/5/26","ideal":"0/0/200"},{"ocena":"zero","d":2,"los":"182/18/0","ideal":"0/183/17"},{"ocena":"zero","d":3,"los":"184/16/0","ideal":"0/183/17"},{"ocena":"ręczna","d":1,"los":"188/10/2","ideal":"0/165/35"},{"ocena":"ręczna","d":2,"los":"176/24/0","ideal":"0/200/0"},{"ocena":"ręczna","d":3,"los":"192/8/0","ideal":"0/187/13"},{"ocena":"model B","d":1,"los":"189/4/7","ideal":"0/119/81"},{"ocena":"model B","d":2,"los":"176/24/0","ideal":"0/200/0"},{"ocena":"model B","d":3,"los":"192/8/0","ideal":"0/187/13"},{"ocena":"model C","d":1,"los":"186/14/0","ideal":"0/194/6"},{"ocena":"model C","d":2,"los":"176/24/0","ideal":"0/200/0"},{"ocena":"model C","d":3,"los":"192/8/0","ideal":"0/200/0"}],"n_pozycji":4520,"n_wszystkich":5478};
+const T = {
+  pl: {
+    h1: 'Wyuczona funkcja oceny: <span>jak model wycenia każdy ruch</span>',
+    lead: "Zadanie 5 · kółko i krzyżyk 3×3 · ręczna heurystyka kontra regresja logistyczna w przeszukiwaniu α-β",
+    tabs: ["Plansza", "Wyniki z notatnika"],
+    notice: "<b>Prawdziwe dane z notatnika:</b> silnik gry (α-β z porządkowaniem ruchów), ręczna heurystyka, wagi modeli B i C wyuczone w notatniku (regresja logistyczna, SEED 0) oraz dokładne rozwiązanie gry. Silnik strony daje te same ruchy, wartości i liczby węzłów co Python (test różnicowy na 1800 przypadkach).",
+    hAgent: "Agent α-β", lEval: "Funkcja oceny w liściach", lDepth: "Głębokość przeszukiwania",
+    evals: { zero: "zero", "ręczna": "ręczna", "model B": "model B", "model C": "model C" },
+    evalDesc: { zero: "Zawsze 0 – agent widzi tylko wygrane i przegrane w zasięgu przeszukiwania.", "ręczna": "Heurystyka z aplikacji: 1·x1 + 10·x2 − 1·o1 − 10·o2 (wagi wymyślił człowiek).", "model B": "Wyuczona: cechy z perspektywy X + kto ma ruch; 499·tanh(z/10).", "model C": "Wyuczona: cechy gracza na ruchu i przeciwnika; 499·tanh(z/10)." },
+    play: "Zagraj wybrany ruch", agent: "Ruch agenta", undo: "Cofnij", newg: "Od nowa",
+    hPre: "Pozycje z notatnika",
+    presets: [["pusta plansza", "........."], ["X w środku, ruch O", "....X...."], ["O w rogu po X w środku", "O...X...."], ["O z boku po X w środku", ".O..X...."], ["te same cechy, ruch X (wygrywa X)", "O......X."], ["te same cechy, ruch O (wygrywa O)", "...XOX..."], ["X X w rogach, O w środku", "X...O...X"]],
+    hBoard: "Wartość każdego ruchu",
+    toMove: p => `Ruch ma <b>${p}</b> – ${p === "X" ? "wybiera największą" : "wybiera najmniejszą"} wartość (wartości z punktu widzenia X).`,
+    won: p => `Wygrywa <b>${p}</b>.`, draw: "Remis.",
+    legend: "Liczba w polu: wartość α-β po tym ruchu (z punktu widzenia X; ±999 – wygrana w zasięgu). ★ – ruch, który wybierze agent. ✓ / ✗ – czy ruch zachowuje dokładny wynik gry (z pełnego rozwiązania). Kliknij pole, żeby zobaczyć, jak funkcja oceny liczy pozycję po ruchu.",
+    exact: { 1: "wygrywa X", 0: "remis", "-1": "wygrywa O" },
+    winIn: "wygrana", lossIn: "przegrana",
+    detailNone: "Kliknij puste pole, żeby zobaczyć ocenę pozycji po ruchu.",
+    dHead: (p, i) => `Pozycja po ruchu ${p} na pole ${i + 1}`,
+    dExact: "dokładny wynik (pełne rozwiązanie)", dAB: d => `wartość α-β (głębokość ${d})`, dLeaf: "ocena tej pozycji (liść)",
+    dTerm: "Ten ruch kończy grę – funkcja oceny nie jest potrzebna.",
+    feats: "Cechy i wkład do wyniku liniowego z",
+    featsHand: "Cechy i wkład do heurystyki",
+    zeroNote: "Ocena „zero” nie patrzy na cechy – α-β widzi tylko wygrane i przegrane w zasięgu przeszukiwania.",
+    zline: (z, v) => `z = ${z} → 499·tanh(z/10) = ${v}`,
+    probsH: "Prawdopodobieństwa modelu (softmax trzech klas)",
+    persp: p => `Model C liczy z perspektywy gracza na ruchu (tu: ${p}); wynik przeliczamy na punkt widzenia X.`,
+    nm: { x1: "x1 (jedynki X)", x2: "x2 (dwójki X)", o1: "o1 (jedynki O)", o2: "o2 (dwójki O)", ruch: "ruch (+1 X, −1 O)", m1: "moje1", m2: "moje2", p1: "przeciwnika1", p2: "przeciwnika2", b: "wyraz wolny" },
+    hAcc: "Dokładność klasyfikacji (zbiór testowy, 1130 pozycji)",
+    accRows: [["baseline (zawsze „wygrywa X”)", "baseline"], ["model A: x1, x2, o1, o2", "A"], ["model B: + kto ma ruch", "B"], ["model C: perspektywa gracza na ruchu", "C"]],
+    accNote: (a, b) => `Pułap dokładności dla cech modelu A: ${a}, dla cech modelu B: ${b} – model nie przeskoczy informacji zawartej w cechach.`,
+    hOpt: "Odsetek optymalnych ruchów α-β na 4520 pozycjach (i średnia liczba węzłów na ruch)",
+    depthH: d => `głębokość ${d}`, evalH: "ocena",
+    optNote: "Kliknij wiersz, żeby ustawić tę funkcję oceny na planszy. Model C przy głębokości 1 wybiera prawie tak dobrze jak „zero” przy głębokości 4, przy kilkukrotnie mniejszej liczbie węzłów.",
+    hTour: "Turniej: 100 partii każdym kolorem (wygrane / remisy / porażki agenta)",
+    tourH: ["ocena", "głębokość", "vs losowy", "vs idealny"],
+    tourNote: "Z graczem idealnym nie da się wygrać – każda porażka to błąd agenta. Model B ma dokładność 89%, a przy głębokości 1 przegrywa z idealnym 81 razy: dokładność klasyfikatora ≠ siła gry.",
+    help: `<summary>Jak czytać tę wizualizację?</summary>
+<p><b>Funkcja oceny</b> zamienia pozycję na liczbę: dodatnia – lepiej dla X, ujemna – lepiej dla O. Ręczna heurystyka liczy odcinki z jednym i dwoma znakami jednego gracza z wagami 1 i 10. Modele B i C to regresja logistyczna wyuczona na wszystkich 4520 pozycjach niekońcowych z etykietami z pełnego rozwiązania gry; jej wynik liniowy z ma <b>ten sam kształt</b> co heurystyka – wagi dobrał algorytm.</p>
+<p><b>Głębokość 1</b> to czysta funkcja oceny: agent patrzy tylko na pozycję po swoim ruchu. Większa głębokość zastępuje słabą ocenę przeszukiwaniem.</p>
+<p><b>Spróbuj:</b> ustaw „X w środku, ruch O” i porównaj róg z bokiem przy głębokości 1 dla wszystkich ocen. Która ocena każe O odpowiedzieć z boku (✗)? Ustaw parę pozycji o tych samych cechach – czym różni się ich ocena w modelu A (bez cechy „ruch”), a czym w B?</p>`,
+    foot: "Agenci AI w praktyce: od GOFAI do LLM · Zadanie 5 – wyuczona funkcja oceny · wizualizacja do notatnika <code>wyuczona_funkcja_oceny.ipynb</code>"
+  },
+  en: {
+    h1: 'Learned evaluation function: <span>how the model values every move</span>',
+    lead: "Assignment 5 · 3×3 tic-tac-toe · hand-crafted heuristic vs logistic regression inside α-β search",
+    tabs: ["Board", "Results from the notebook"],
+    notice: "<b>Real data from the notebook:</b> the game engine (α-β with move ordering), the hand-crafted heuristic, the weights of models B and C learned in the notebook (logistic regression, SEED 0) and the exact solution of the game. The page's engine gives the same moves, values and node counts as Python (differential test on 1,800 cases).",
+    hAgent: "α-β agent", lEval: "Evaluation function at the leaves", lDepth: "Search depth",
+    evals: { zero: "zero", "ręczna": "hand", "model B": "model B", "model C": "model C" },
+    evalDesc: { zero: "Always 0 – the agent only sees wins and losses within the search horizon.", "ręczna": "The heuristic from the app: 1·x1 + 10·x2 − 1·o1 − 10·o2 (weights chosen by a human).", "model B": "Learned: features from X's perspective + side to move; 499·tanh(z/10).", "model C": "Learned: features of the side to move and of the opponent; 499·tanh(z/10)." },
+    play: "Play selected move", agent: "Agent move", undo: "Undo", newg: "Restart",
+    hPre: "Positions from the notebook",
+    presets: [["empty board", "........."], ["X in the centre, O to move", "....X...."], ["O in a corner after X in the centre", "O...X...."], ["O on a side after X in the centre", ".O..X...."], ["same features, X to move (X wins)", "O......X."], ["same features, O to move (O wins)", "...XOX..."], ["X X in corners, O in the centre", "X...O...X"]],
+    hBoard: "Value of every move",
+    toMove: p => `<b>${p}</b> to move – picks the ${p === "X" ? "largest" : "smallest"} value (values from X's point of view).`,
+    won: p => `<b>${p}</b> wins.`, draw: "Draw.",
+    legend: "Number in a square: α-β value after this move (from X's point of view; ±999 – a win within reach). ★ – the move the agent picks. ✓ / ✗ – whether the move keeps the exact game outcome (from the full solution). Click a square to see how the evaluation function scores the position after the move.",
+    exact: { 1: "X wins", 0: "draw", "-1": "O wins" },
+    winIn: "win", lossIn: "loss",
+    detailNone: "Click an empty square to see the evaluation of the position after the move.",
+    dHead: (p, i) => `Position after ${p} plays square ${i + 1}`,
+    dExact: "exact outcome (full solution)", dAB: d => `α-β value (depth ${d})`, dLeaf: "evaluation of this position (leaf)",
+    dTerm: "This move ends the game – no evaluation function needed.",
+    feats: "Features and their contribution to the linear score z",
+    featsHand: "Features and their contribution to the heuristic",
+    zeroNote: "The “zero” evaluation ignores features – α-β only sees wins and losses within reach.",
+    zline: (z, v) => `z = ${z} → 499·tanh(z/10) = ${v}`,
+    probsH: "Model probabilities (softmax over three classes)",
+    persp: p => `Model C scores from the perspective of the side to move (here: ${p}); the result is converted to X's point of view.`,
+    nm: { x1: "x1 (X ones)", x2: "x2 (X twos)", o1: "o1 (O ones)", o2: "o2 (O twos)", ruch: "to move (+1 X, −1 O)", m1: "mine1", m2: "mine2", p1: "opponent1", p2: "opponent2", b: "intercept" },
+    hAcc: "Classification accuracy (test set, 1,130 positions)",
+    accRows: [["baseline (always “X wins”)", "baseline"], ["model A: x1, x2, o1, o2", "A"], ["model B: + side to move", "B"], ["model C: side-to-move perspective", "C"]],
+    accNote: (a, b) => `Accuracy ceiling for model A's features: ${a}, for model B's features: ${b} – a model cannot exceed the information in its features.`,
+    hOpt: "Share of optimal α-β moves over 4,520 positions (and mean nodes per move)",
+    depthH: d => `depth ${d}`, evalH: "evaluation",
+    optNote: "Click a row to use that evaluation on the board. Model C at depth 1 chooses almost as well as “zero” at depth 4, with several times fewer nodes.",
+    hTour: "Tournament: 100 games with each colour (agent's wins / draws / losses)",
+    tourH: ["evaluation", "depth", "vs random", "vs perfect"],
+    tourNote: "Nobody can beat the perfect player – every loss is the agent's mistake. Model B has 89% accuracy, yet at depth 1 it loses 81 times to the perfect player: classifier accuracy ≠ playing strength.",
+    help: `<summary>How to read this visualisation</summary>
+<p>An <b>evaluation function</b> turns a position into a number: positive – better for X, negative – better for O. The hand-crafted heuristic counts lines with one and two marks of one player, with weights 1 and 10. Models B and C are logistic regression trained on all 4,520 non-terminal positions with labels from the full game solution; its linear score z has <b>the same shape</b> as the heuristic – the weights were chosen by the algorithm.</p>
+<p><b>Depth 1</b> is the pure evaluation function: the agent only looks at the position after its own move. Greater depth replaces a weak evaluation with search.</p>
+<p><b>Try:</b> set “X in the centre, O to move” and compare corner with side at depth 1 for every evaluation. Which one tells O to reply on a side (✗)? Set the pair of positions with identical features – how does model B tell them apart?</p>`,
+    foot: "AI agents in practice: from GOFAI to LLMs · Assignment 5 – learned evaluation function · visualisation for the <code>learned_evaluation_function.ipynb</code> notebook"
+  }
+}[LANG];
+
+const $ = id => document.getElementById(id);
+const nf = (x, d = 0) => x.toLocaleString(LANG === "pl" ? "pl-PL" : "en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = (x, d = 1) => nf(100 * x, d) + "%";
+const SYM = { 1: "X", "-1": "O", 0: "" };
+
+// ---------- silnik z notatnika ----------
+const W = 1000;
+function utworzGre(m, n, k) {
+  const linie = [];
+  for (let r = 0; r < m; r++) for (let c = 0; c < n; c++) for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+    const re = r + dr * (k - 1), ce = c + dc * (k - 1);
+    if (re >= 0 && re < m && ce >= 0 && ce < n) linie.push([...Array(k).keys()].map(i => (r + dr * i) * n + (c + dc * i)));
+  }
+  const przez = [...Array(m * n).keys()].map(i => linie.filter(L => L.includes(i)));
+  return { m, n, k, N: m * n, linie, przez, waga: przez.map(l => l.length) };
+}
+const G = utworzGre(3, 3, 3);
+function heurystyka(b) {
+  let s = 0;
+  for (const L of G.linie) {
+    let x = 0, o = 0; for (const i of L) { if (b[i] === 1) x++; else if (b[i] === -1) o++; }
+    if (o === 0 && x > 0) s += 10 ** (x - 1); else if (x === 0 && o > 0) s -= 10 ** (o - 1);
+  }
+  const g = W / 2 - 1; return Math.max(-g, Math.min(g, s));
+}
+const liniaPrzezPole = (b, i) => i !== null && G.przez[i].some(L => L.every(j => b[j] === b[i]));
+const naRuchu = b => b.filter(v => v === 1).length === b.filter(v => v === -1).length ? 1 : -1;
+function cechy(b) {
+  const lx = [0, 0], lo = [0, 0];
+  for (const L of G.linie) {
+    let x = 0, o = 0; for (const i of L) { if (b[i] === 1) x++; else if (b[i] === -1) o++; }
+    if (o === 0 && x > 0 && x < 3) lx[x - 1]++; else if (x === 0 && o > 0 && o < 3) lo[o - 1]++;
+  }
+  return lx.concat(lo);
+}
+const cechyWzgledne = b => { const f = cechy(b); return naRuchu(b) === 1 ? f : f.slice(2).concat(f.slice(0, 2)); };
+const dot = (w, f) => w.reduce((s, v, i) => s + v * f[i], 0);
+const LB = DATA.logit.B, LC = DATA.logit.C;
+const zB = b => dot(LB.w, cechy(b).concat([naRuchu(b)])) + LB.b;
+const zC = b => naRuchu(b) * (dot(LC.w, cechyWzgledne(b)) + LC.b);
+const OCENY = { zero: () => 0, "ręczna": heurystyka, "model B": b => 499 * Math.tanh(zB(b) / 10), "model C": b => 499 * Math.tanh(zC(b) / 10) };
+const KOLEJNOSC = [...Array(9).keys()].sort((a, c) => G.waga[c] - G.waga[a] || a - c);
+
+function szukaj(plansza, gracz, maxG, ocena) {
+  const b = plansza.slice(); let wezly = 1, zajete = b.filter(v => v !== 0).length;
+  function rek(gl, alfa, beta, maks, ostatni) {
+    wezly++;
+    if (liniaPrzezPole(b, ostatni)) return b[ostatni] === 1 ? W - gl : -W + gl;
+    if (zajete === 9) return 0;
+    if (gl >= maxG) return ocena(b);
+    const p = maks ? 1 : -1; let best = maks ? -Infinity : Infinity;
+    for (const r of KOLEJNOSC) {
+      if (b[r] !== 0) continue;
+      b[r] = p; zajete++; const v = rek(gl + 1, alfa, beta, !maks, r); b[r] = 0; zajete--;
+      best = maks ? Math.max(best, v) : Math.min(best, v);
+      if (maks) alfa = Math.max(alfa, best); else beta = Math.min(beta, best);
+      if (alfa >= beta) break;
+    }
+    return best;
+  }
+  const maks = gracz === 1; let best = maks ? -Infinity : Infinity, ruch = null, alfa = -Infinity, beta = Infinity;
+  for (const r of KOLEJNOSC) {
+    if (b[r] !== 0) continue;
+    b[r] = gracz; zajete++; const v = rek(1, alfa, beta, !maks, r); b[r] = 0; zajete--;
+    if (maks ? v > best : v < best) { best = v; ruch = r; }
+    if (maks) alfa = Math.max(alfa, best); else beta = Math.min(beta, best);
+  }
+  return { ruch, wartosc: best, wezly };
+}
+// dokładna wartość ruchu przy pełnym oknie (bez cięć w korzeniu) – do wyświetlenia przy każdym polu
+function wartoscRuchu(plansza, ruch, maxG, ocena) {
+  const b = plansza.slice(), p = naRuchu(b); b[ruch] = p;
+  if (liniaPrzezPole(b, ruch)) return p === 1 ? W - 1 : -W + 1;
+  if (!b.includes(0)) return 0;
+  if (maxG <= 1) return ocena(b);
+  return shiftDepth(szukaj(b, -p, maxG - 1, ocena).wartosc);
+}
+const shiftDepth = v => Math.abs(v) > W / 2 ? (v > 0 ? v - 1 : v + 1) : v;   // wygrana o jeden ruch dalej od korzenia
+// pełne rozwiązanie gry (memoizacja), jak rozwiaz() w notatniku
+const WART = new Map();
+function zwyciezca(b) { for (const L of G.linie) { const s = L.reduce((a, i) => a + b[i], 0); if (s === 3) return 1; if (s === -3) return -1; } return 0; }
+function rozwiaz(b) {
+  const k = b.join(","); if (WART.has(k)) return WART.get(k);
+  const w = zwyciezca(b); let v;
+  if (w !== 0 || !b.includes(0)) v = w;
+  else { const p = naRuchu(b), d = []; for (let i = 0; i < 9; i++) if (b[i] === 0) { const c = b.slice(); c[i] = p; d.push(rozwiaz(c)); } v = p === 1 ? Math.max(...d) : Math.min(...d); }
+  WART.set(k, v); return v;
+}
+rozwiaz(Array(9).fill(0));
+function softmax(z) { const m = Math.max(...z), e = z.map(v => Math.exp(v - m)), s = e.reduce((a, b) => a + b, 0); return e.map(v => v / s); }
+
+// ---------- stan i widok ----------
+const EK = Object.keys(OCENY);
+const st = { view: 0, b: Array(9).fill(0), hist: [], ev: "model C", d: 1, sel: null };
+const parse = s => [...s].map(c => c === "X" ? 1 : c === "O" ? -1 : 0);
+const fmtV = v => Math.abs(v) > W / 2 ? (v > 0 ? "+" : "−") + nf(Math.abs(v)) : (v > 0 ? "+" : v < 0 ? "−" : "") + nf(Math.abs(v), Math.abs(v) < 10 && v % 1 ? 1 : 0);
+function segBtns(el, keys, labels, get, set) {
+  el.innerHTML = ""; keys.forEach((k, i) => { const b = document.createElement("button"); b.textContent = labels[i]; b.onclick = () => set(k); el.appendChild(b); });
+  return () => [...el.children].forEach((b, i) => b.setAttribute("aria-pressed", keys[i] === get()));
+}
+let updEval;
+function render() {
+  updEval();
+  $("depth").value = st.d; $("depthV").textContent = st.d; $("evalDesc").textContent = T.evalDesc[st.ev];
+  const b = st.b, w = zwyciezca(b), over = w !== 0 || !b.includes(0), p = naRuchu(b), f = OCENY[st.ev];
+  const best = over ? null : szukaj(b, p, st.d, f).ruch, exactNow = rozwiaz(b);
+  const vals = b.map((v, i) => v === 0 && !over ? wartoscRuchu(b, i, st.d, f) : null);
+  const scale = Math.max(1, ...vals.filter(v => v !== null && Math.abs(v) <= W / 2).map(Math.abs));
+  $("board").innerHTML = b.map((v, i) => {
+    if (v !== 0) return `<div class="cell mark ${v === 1 ? "x" : "o"}">${SYM[v]}</div>`;
+    if (over) return `<div class="cell"></div>`;
+    const val = vals[i], c = b.slice(); c[i] = p; const ex = rozwiaz(c), ok = ex === exactNow;
+    const win = Math.abs(val) > W / 2, frac = win ? 1 : Math.abs(val) / scale;
+    const bar = `<div class="bar"><i style="${val >= 0 ? `left:50%;width:${50 * frac}%;background:var(--blue)` : `right:50%;width:${50 * frac}%;background:var(--accent)`}"></i></div>`;
+    const lab = win ? (val > 0 === (p === 1) ? T.winIn : T.lossIn) : T.exact[ex];
+    return `<div class="cell empty${st.sel === i ? " sel" : ""}${win && val > 0 === (p === 1) ? " win" : ""}" data-i="${i}"><span class="opt ${ok ? "y" : "n"}">${ok ? "✓" : "✗"}</span>${i === best ? '<span class="star">★</span>' : ""}<span class="val">${fmtV(val)}</span><span class="lab">${win ? lab : T.exact[ex]}</span>${bar}</div>`;
+  }).join("");
+  $("board").querySelectorAll(".cell.empty").forEach(c => c.onclick = () => { st.sel = +c.dataset.i; render(); });
+  $("status").innerHTML = w ? T.won(SYM[w]) : !b.includes(0) ? T.draw : T.toMove(SYM[p]) + ` <span class="small">(${T.dExact}: ${T.exact[exactNow]})</span>`;
+  $("legendb").textContent = T.legend;
+  $("bPlay").disabled = st.sel === null || over || b[st.sel] !== 0; $("bAgent").disabled = over; $("bUndo").disabled = !st.hist.length;
+  renderDetail(vals);
+}
+function bars(rows, hand) {
+  const mx = Math.max(1, ...rows.map(r => Math.abs(r[2])));
+  return `<div class="contrib">${rows.map(([nm, fv, c, wv]) => `<span class="nm">${nm}</span><span class="f">${wv === null ? "" : (hand ? "" : "") + `${nf(fv)} × ${nf(wv, hand ? 0 : 2)}`}</span>
+    <span class="bw"><span class="zero"></span><i style="${c >= 0 ? `left:50%;width:${50 * Math.abs(c) / mx}%;background:var(--blue)` : `right:50%;width:${50 * Math.abs(c) / mx}%;background:var(--accent)`}"></i></span><span class="v">${c >= 0 ? "+" : "−"}${nf(Math.abs(c), hand ? 0 : 2)}</span>`).join("")}</div>`;
+}
+function renderDetail(vals) {
+  const i = st.sel, b = st.b;
+  if (i === null || b[i] !== 0 || vals[i] === null) { $("detail").innerHTML = `<p class="small">${T.detailNone}</p>`; return; }
+  const p = naRuchu(b), c = b.slice(); c[i] = p;
+  const mini = `<span class="mini">${c.map((v, j) => `<i style="${j === i ? "outline:2px solid var(--ink);" : ""}color:var(--${v === 1 ? "blue" : "accent"})">${SYM[v]}</i>`).join("")}</span>`;
+  let h = `<h3 style="font-size:15px;margin:0 0 8px">${mini}${T.dHead(SYM[p], i)}</h3><div class="kv"><span>${T.dExact}</span><span><b>${T.exact[rozwiaz(c)]}</b></span><span>${T.dAB(st.d)}</span><span><b>${fmtV(vals[i])}</b></span>`;
+  if (liniaPrzezPole(c, i) || !c.includes(0)) { $("detail").innerHTML = h + `</div><p class="small">${T.dTerm}</p>`; return; }
+  h += `<span>${T.dLeaf}</span><span><b>${fmtV(OCENY[st.ev](c))}</b> (${T.evals[st.ev]})</span></div>`;
+  const N = T.nm, f = cechy(c);
+  if (st.ev === "zero") h += `<p class="small">${T.zeroNote}</p>`;
+  else if (st.ev === "ręczna") {
+    const wv = [1, 10, -1, -10];
+    h += `<div class="small" style="margin-top:12px">${T.featsHand}</div>` + bars(["x1", "x2", "o1", "o2"].map((k, j) => [N[k], f[j], f[j] * wv[j], wv[j]]), true);
+  } else {
+    const isB = st.ev === "model B", fe = isB ? f.concat([naRuchu(c)]) : cechyWzgledne(c), L = isB ? LB : LC;
+    const names = isB ? ["x1", "x2", "o1", "o2", "ruch"] : ["m1", "m2", "p1", "p2"];
+    const z = isB ? zB(c) : zC(c);
+    h += `<div class="small" style="margin-top:12px">${T.feats}${isB ? "" : " (" + (LANG === "pl" ? "z perspektywy " : "from the perspective of ") + SYM[naRuchu(c)] + ")"}</div>`
+      + bars(names.map((k, j) => [N[k], fe[j], fe[j] * L.w[j], L.w[j]]).concat([[N.b, 1, L.b, null]]), false);
+    h += `<p class="small" style="margin:6px 0 0">${T.zline(nf(z, 2), nf(499 * Math.tanh(z / 10), 1))}</p>`;
+    if (!isB) h += `<p class="small" style="margin:2px 0 0">${T.persp(SYM[naRuchu(c)])}</p>`;
+    // prawdopodobieństwa: pełny model (3 klasy)
+    const M = DATA.modele[isB ? "B" : "C"], pr = softmax(M.coef.map((w, k) => dot(w, fe) + M.intercept[k]));
+    let px = {}; M.klasy.forEach((k, j) => px[k] = pr[j]);
+    if (!isB && naRuchu(c) === -1) px = { 1: px[-1], 0: px[0], "-1": px[1] };   // klasa 1 = wygrywa gracz na ruchu
+    h += `<div class="small" style="margin-top:12px">${T.probsH}</div><div class="probs">${[[1, "var(--blue)"], [0, "#8a8a8a"], [-1, "var(--accent)"]].map(([k, col]) => `<div style="width:${100 * px[k]}%;background:${col}" title="${T.exact[k]}: ${pct(px[k])}">${px[k] > 0.12 ? `${T.exact[k]} ${pct(px[k], 0)}` : ""}</div>`).join("")}</div>`;
+  }
+  $("detail").innerHTML = h;
+}
+function play(i) { if (st.b[i] !== 0) return; st.hist.push(st.b.slice()); st.b[i] = naRuchu(st.b); st.sel = null; render(); }
+function render1() {
+  const A = DATA.dokladnosc;
+  $("accTab").innerHTML = T.accRows.map(([n, k]) => `<tr><td>${n}</td><td class="n"><b>${pct(A[k])}</b></td></tr>`).join("");
+  $("accNote").textContent = T.accNote(pct(A.pulap_A), pct(A.pulap_B));
+  const rows = EK.map(e => DATA.ruchy.filter(r => r.ocena === e).sort((a, b) => a.d - b.d));
+  const heat = v => `background:hsl(${120 * Math.max(0, (v - 0.84) / 0.16)}, 55%, ${document.documentElement && matchMedia("(prefers-color-scheme: dark)").matches ? 25 : 88}%)`;
+  $("optTab").innerHTML = `<tr><th>${T.evalH}</th>${[1, 2, 3, 4].map(d => `<th class="n">${T.depthH(d)}</th>`).join("")}</tr>` +
+    rows.map((r, j) => `<tr data-e="${EK[j]}" class="${EK[j] === st.ev ? "cur" : ""}" style="cursor:pointer"><td>${T.evals[EK[j]]}</td>${r.map(x => `<td class="n"><span class="heat" style="${heat(x.opt)}">${pct(x.opt)}</span><br><span class="small">${nf(x.wezly, 1)}</span></td>`).join("")}</tr>`).join("");
+  $("optTab").querySelectorAll("tr[data-e]").forEach(tr => tr.onclick = () => { st.ev = tr.dataset.e; setView(0); render(); render1(); });
+  $("optNote").textContent = T.optNote;
+  $("tourTab").innerHTML = `<tr>${T.tourH.map((h, i) => `<th${i > 1 ? ' class="n"' : ""}>${h}</th>`).join("")}</tr>` +
+    DATA.turniej.map(r => `<tr><td>${T.evals[r.ocena]}</td><td>${r.d}</td><td class="n">${r.los}</td><td class="n">${r.ideal}</td></tr>`).join("");
+  $("tourNote").textContent = T.tourNote;
+}
+function setView(v) { st.view = v; [...$("tabs").children].forEach((b, n) => b.setAttribute("aria-selected", n === v)); for (let n = 0; n < 2; n++) $("v" + n).hidden = n !== v; }
+function init() {
+  document.title = "Learned evaluation function: how the model values every move";
+  $("h1").innerHTML = T.h1; $("lead").textContent = T.lead; $("notice").innerHTML = `<div class="info">${T.notice}</div>`;
+  for (const k of ["hAgent", "lEval", "lDepth", "hPre", "hBoard", "hAcc", "hOpt", "hTour"]) $(k).textContent = T[k];
+  T.tabs.forEach((n, i) => { const b = document.createElement("button"); b.role = "tab"; b.textContent = n; b.onclick = () => setView(i); $("tabs").appendChild(b); });
+  updEval = segBtns($("evals"), EK, EK.map(k => T.evals[k]), () => st.ev, k => { st.ev = k; render(); render1(); });
+  $("depth").oninput = e => { st.d = +e.target.value; render(); };
+  $("bPlay").textContent = T.play; $("bAgent").textContent = T.agent; $("bUndo").textContent = T.undo; $("bNew").textContent = T.newg;
+  $("bPlay").onclick = () => play(st.sel);
+  $("bAgent").onclick = () => { const r = szukaj(st.b, naRuchu(st.b), st.d, OCENY[st.ev]); if (r.ruch !== null) play(r.ruch); };
+  $("bUndo").onclick = () => { st.b = st.hist.pop(); st.sel = null; render(); };
+  $("bNew").onclick = () => { st.hist = []; st.b = Array(9).fill(0); st.sel = null; render(); };
+  T.presets.forEach(([n, s]) => { const b = document.createElement("button"); b.textContent = n; b.onclick = () => { st.hist = []; st.b = parse(s); st.sel = null; render(); }; $("presets").appendChild(b); });
+  $("help").innerHTML = T.help; $("foot").innerHTML = T.foot;
+  st.b = parse("....X...."); setView(0); render(); render1();
+}
+init();
+</script>
+</body>
+</html>

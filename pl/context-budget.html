@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Budżet kontekstu: co agent widzi, a co zapomina</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fira+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Fira+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f6f5f2; --panel: #ffffff; --ink: #2b2b2b; --muted: #6f6f6f; --line: #dddad3;
+  --accent: #c8102e; --accent-soft: #fbe9ec; --blue: #2a67a0; --blue-soft: #e3eef6;
+  --ok: #3f7a2a; --ok-soft: #e8f2e1; --warn: #a86a00; --warn-soft: #fbf0d9; --chip: #f1efe9;
+  --shadow: 0 1px 2px rgba(0,0,0,.06), 0 2px 8px rgba(0,0,0,.04); --maxw: 1440px;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #1b1c1e; --panel: #242528; --ink: #e9e7e2; --muted: #a3a19b; --line: #3a3b3f;
+  --accent: #ff5a6e; --accent-soft: #3a2328; --blue: #8ec5f2; --blue-soft: #23303b;
+  --ok: #8fcf6f; --ok-soft: #24311e; --warn: #f0b24a; --warn-soft: #3a2f1a; --chip: #2e2f32; --shadow: none; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); color: var(--ink); font-family: "Fira Sans", "Segoe UI", system-ui, sans-serif; font-size: 15px; line-height: 1.5; }
+code, .mono { font-family: "Fira Mono", ui-monospace, monospace; font-size: .92em; }
+header.top { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; padding: 18px 24px 10px; max-width: var(--maxw); margin: 0 auto; padding-right: 190px; }
+header.top h1 { font-size: 24px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+header.top h1 span { color: var(--accent); }
+header.top p { margin: 0; color: var(--muted); font-size: 14px; }
+nav.tabs { max-width: var(--maxw); margin: 0 auto; padding: 0 24px 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+nav.tabs button { border-radius: 18px; padding: 5px 14px; }
+nav.tabs button[aria-selected="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.notice { max-width: var(--maxw); margin: 0 auto 12px; padding: 0 24px; display: flex; flex-direction: column; gap: 8px; }
+.notice div { background: var(--warn-soft); border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 8px; padding: 8px 12px; font-size: 14px; }
+.notice div.info { background: var(--blue-soft); border-left-color: var(--blue); }
+main { max-width: var(--maxw); margin: 0 auto; padding: 0 24px 40px; }
+.view { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 1000px) { .view { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) { main { padding: 0 12px 30px; } header.top { padding: 44px 12px 10px; } nav.tabs, .notice { padding-left: 12px; padding-right: 12px; } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); min-width: 0; }
+.panel > h2, .hd h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; font-weight: 600; color: var(--muted); margin: 0; padding: 12px 16px 0; }
+.hd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-right: 16px; }
+.hd .seg { margin: 10px 0 0 auto; }
+.body { padding: 8px 16px 14px; }
+.stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+button { font: inherit; font-size: 14px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 6px 11px; cursor: pointer; min-height: 34px; }
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.small { font-size: 12.5px; color: var(--muted); }
+.seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.seg button { font-size: 13px; padding: 4px 10px; min-height: 30px; border-radius: 16px; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.stepper { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; }
+.stepper input[type=range] { flex: 1; min-width: 140px; accent-color: var(--accent); }
+.stepper .cnt { font-variant-numeric: tabular-nums; font-size: 14px; min-width: 150px; }
+.ctl label { display: block; font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+.quick { display: flex; flex-wrap: wrap; gap: 4px; margin: -4px 0 8px; }
+.quick button { font-size: 12.5px; padding: 2px 9px; min-height: 26px; border-radius: 14px; }
+.desc { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+.ribbon { display: flex; height: 34px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); background: var(--chip); }
+.ribbon i { display: block; height: 100%; flex: none; border-right: 1px solid var(--panel); }
+.ribbon i.out { opacity: .16; }
+.ribbon i.r0 { background: var(--ink); } .ribbon i.r1 { background: var(--ok); } .ribbon i.r2 { background: var(--blue); } .ribbon i.r3 { background: #8a8a8a; }
+.ribbon i.fact, .ribbon i.note { min-width: 6px; }
+.ribbon i.fact { background: var(--accent); opacity: 1; } .ribbon i.fact.out { opacity: .35; background: repeating-linear-gradient(45deg, var(--accent) 0 3px, transparent 3px 6px); }
+.ribbon i.note { background: var(--warn); }
+.rlab { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; gap: 10px; flex-wrap: wrap; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+.legend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+@media (max-width: 700px) { .nums { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.num { background: var(--chip); border-radius: 8px; padding: 8px 10px; }
+.num b { display: block; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.num span { font-size: 12px; color: var(--muted); }
+.answer { border-radius: 10px; padding: 12px 14px; margin-top: 2px; }
+.answer.ok { background: var(--ok-soft); border-left: 4px solid var(--ok); }
+.answer.bad { background: var(--accent-soft); border-left: 4px solid var(--accent); }
+.answer.pred { background: var(--chip); border-left: 4px dashed var(--muted); }
+.answer .who { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+.answer .txt { font-size: 17px; margin: 4px 0 6px; }
+.answer .why { font-size: 13.5px; }
+.rec { display: flex; flex-direction: column; gap: 6px; }
+.rec button { text-align: left; display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 7px 10px; }
+.rec button small { color: var(--muted); font-size: 12px; grid-column: 1 / -1; }
+.rec button[aria-pressed="true"] { border: 2px solid var(--ink); padding: 6px 9px; }
+.rec .tag { font-size: 11.5px; font-weight: 600; border-radius: 4px; padding: 1px 6px; align-self: start; }
+.rec .tag.ok { background: var(--ok-soft); color: var(--ok); } .rec .tag.bad { background: var(--accent-soft); color: var(--accent); }
+pre.ctx { margin: 6px 0 0; padding: 8px 10px; background: var(--chip); border-radius: 8px; font-family: "Fira Mono", monospace; font-size: 11.5px; white-space: pre-wrap; word-break: break-word; max-height: 420px; overflow: auto; line-height: 1.45; }
+pre.ctx .f { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+pre.ctx .n { background: var(--warn-soft); color: var(--warn); font-weight: 500; }
+pre.ctx .gap { color: var(--muted); font-style: italic; }
+pre.ctx .q { color: var(--blue); }
+.chart svg { width: 100%; height: auto; display: block; font-family: "Fira Sans", sans-serif; }
+.chart .ax { font-size: 11px; fill: var(--muted); }
+.chart .axl { font-size: 12px; fill: var(--muted); }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .bud { stroke: var(--warn); stroke-dasharray: 4 3; stroke-width: 1.5; }
+.chart .curt { fill: var(--ink); opacity: .07; }
+.line { fill: none; stroke-width: 2.2; }
+.c0 { stroke: var(--ink); } .c1 { stroke: var(--blue); }
+.charts2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 1100px) { .charts2 { grid-template-columns: 1fr; } }
+.charts2 h3 { font-size: 14px; margin: 0 0 4px; font-weight: 600; }
+table.t { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+table.t th { font-size: 12px; color: var(--muted); font-weight: 600; text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+table.t td { padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.t td.n, table.t th.n { text-align: right; }
+.ok-t { color: var(--ok); font-weight: 600; }
+details.help { padding: 0 16px 12px; font-size: 14px; }
+details.help summary { cursor: pointer; padding: 10px 0 4px; font-weight: 600; }
+details.help p, details.help li { margin: 4px 0; }
+footer { max-width: var(--maxw); margin: 0 auto; padding: 0 24px 30px; color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<nav class="lang-bar" aria-label="Language / Język"><a href="./" class="lb-home">⌂ Strona główna</a><span class="lb-sep">·</span><a href="../context-budget.html" hreflang="en" lang="en" data-lang="en">EN</a><span class="lb-sep">|</span><b aria-current="true">PL</b></nav><style>.lang-bar{position:absolute;top:8px;right:14px;z-index:50;display:flex;gap:6px;align-items:center;font:600 12.5px/1 "Fira Sans","Segoe UI",system-ui,sans-serif;background:rgba(255,255,255,.85);color:#2b2b2b;border:1px solid #dddad3;border-radius:999px;padding:5px 11px}.lang-bar a{color:#c8102e;text-decoration:none}.lang-bar a:hover{text-decoration:underline}.lang-bar b{color:#2b2b2b}.lang-bar .lb-sep{color:#9a978f;font-weight:400}.lang-bar .lb-home{font-weight:500}@media (prefers-color-scheme:dark){.lang-bar{background:rgba(36,37,40,.9);color:#e9e7e2;border-color:#3a3b3f}.lang-bar b{color:#e9e7e2}.lang-bar a{color:#ff5a6e}}@media print{.lang-bar{display:none}}</style><script>document.querySelectorAll(".lang-bar [data-lang]").forEach(function(a){a.addEventListener("click",function(){try{localStorage.setItem("agents-lang",a.dataset.lang)}catch(e){}})});</script>
+<header class="top"><h1 id="h1"></h1><p id="lead"></p></header>
+<nav class="tabs" id="tabs" role="tablist"></nav>
+<div class="notice" id="notice"></div>
+<main>
+  <!-- 1. Budżet kontekstu -->
+  <section class="view" id="v0">
+    <aside class="stack">
+      <section class="panel"><h2 id="hSet"></h2><div class="body ctl">
+        <label id="lStrat"></label><div class="seg" id="strat" style="margin-top:4px"></div>
+        <p class="desc" id="stratDesc"></p>
+        <label id="lBud" for="bud"></label>
+        <div class="stepper"><input type="range" id="bud" min="0" max="1000" step="1"><span class="cnt" id="budCnt"></span></div>
+        <div class="quick" id="budQ"></div>
+        <label id="lSteps" for="steps"></label>
+        <div class="stepper"><input type="range" id="steps" min="1" max="60" step="1"><span class="cnt" id="stepsCnt"></span></div>
+      </div></section>
+      <section class="panel"><h2 id="hRec"></h2><div class="body"><div class="rec" id="rec"></div><p class="small" id="recNote" style="margin:8px 0 0"></p></div></section>
+    </aside>
+    <div class="stack">
+      <section class="panel"><h2 id="hRib"></h2><div class="body">
+        <div class="ribbon" id="ribbon"></div>
+        <div class="rlab" id="rlab"></div>
+        <div class="legend" id="rleg"></div>
+        <div class="nums" id="nums"></div>
+      </div></section>
+      <section class="panel"><h2 id="hAns"></h2><div class="body"><div id="answer"></div></div></section>
+      <section class="panel"><h2 id="hCtx"></h2><div class="body"><p class="small" id="ctxNote" style="margin:0"></p><pre class="ctx" id="ctx"></pre></div></section>
+    </div>
+  </section>
+
+  <!-- 2. Koszt pętli -->
+  <section class="view" id="v1" hidden>
+    <aside class="stack">
+      <section class="panel"><h2 id="hSet2"></h2><div class="body ctl">
+        <label id="lBud2" for="bud2"></label>
+        <div class="stepper"><input type="range" id="bud2" min="0" max="1000" step="1"><span class="cnt" id="bud2Cnt"></span></div>
+        <div class="quick" id="bud2Q"></div>
+        <label id="lStep2" for="step2"></label>
+        <div class="stepper"><input type="range" id="step2" min="1" max="60" step="1"><span class="cnt" id="step2Cnt"></span></div>
+      </div></section>
+      <section class="panel"><h2 id="hEst"></h2><div class="body"><table class="t" id="estTab"></table><p class="small" id="estNote" style="margin:8px 0 0"></p></div></section>
+    </aside>
+    <div class="stack">
+      <section class="panel chart"><h2 id="hLoop"></h2><div class="body">
+        <div class="charts2"><div><h3 id="hC1"></h3><div id="ch1"></div></div><div><h3 id="hC2"></h3><div id="ch2"></div></div></div>
+        <div class="legend" id="cleg"></div>
+        <div class="nums" id="nums2"></div>
+        <p class="small" id="loopNote" style="margin:10px 0 0"></p>
+      </div></section>
+    </div>
+  </section>
+
+  <section class="panel" style="margin-top:16px"><details class="help" id="help"></details></section>
+</main>
+<footer id="foot"></footer>
+
+<script>
+"use strict";
+const LANG = "pl";
+// Zad. 8, cz. 6 – kod notatnika (szacuj_tokeny, przytnij_historie, symulacja agenta, kod rabatowy); odpowiedzi modelu z bufora przebiegu prowadzącego – zob. eksport_danych.py
+const DATA = {"pl":{"model":"gemini-3.1-flash-lite","budzet":3000,"wpisy":[{"r":"system","n":222,"t":"Jesteś agentem rezerwującym podróże. Używaj narzędzi i odpowiadaj zwięźle.Jesteś agentem rezerwującym podróże. Używaj narzędzi i odpowiadaj zwięźle.Jesteś agentem rezerwującym podróże. Używaj narzędzi i odpowiadaj zwięźle."},{"r":"uzytkownik","n":62,"t":"Znajdź najtańszy lot z Warszawy do Lizbony w maju, wylot rano."},{"r":"narzedzie","n":93,"t":"Wynik rezerwacja.sprawdz_konto(): klient ma aktywny kod rabatowy LIZ-4471 (-15% na loty TAP)."},{"r":"model","n":202,"t":"Myśl 1: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 1') . ⟨×60⟩"},{"r":"narzedzie","n":1213,"t":"Wynik 1: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":202,"t":"Myśl 2: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 2') . ⟨×60⟩"},{"r":"narzedzie","n":1213,"t":"Wynik 2: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":202,"t":"Myśl 3: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 3') . ⟨×60⟩"},{"r":"narzedzie","n":1213,"t":"Wynik 3: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":202,"t":"Myśl 4: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 4') . ⟨×60⟩"},{"r":"narzedzie","n":1213,"t":"Wynik 4: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":202,"t":"Myśl 5: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 5') . ⟨×60⟩"},{"r":"narzedzie","n":1213,"t":"Wynik 5: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":202,"t":"Myśl 6: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 6') . ⟨×60⟩"},{"r":"narzedzie","n":1213,"t":"Wynik 6: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":202,"t":"Myśl 7: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 7') . ⟨×60⟩"},{"r":"narzedzie","n":1213,"t":"Wynik 7: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":202,"t":"Myśl 8: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 8') . ⟨×60⟩"},{"r":"narzedzie","n":1213,"t":"Wynik 8: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":202,"t":"Myśl 9: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 9') . ⟨×60⟩"},{"r":"narzedzie","n":1213,"t":"Wynik 9: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 10: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 10') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 10: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 11: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 11') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 11: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 12: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 12') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 12: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 13: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 13') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 13: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 14: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 14') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 14: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 15: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 15') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 15: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 16: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 16') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 16: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 17: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 17') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 17: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 18: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 18') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 18: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 19: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 19') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 19: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 20: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 20') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 20: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 21: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 21') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 21: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 22: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 22') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 22: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 23: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 23') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 23: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 24: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 24') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 24: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 25: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 25') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 25: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 26: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 26') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 26: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 27: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 27') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 27: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 28: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 28') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 28: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 29: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 29') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 29: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 30: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 30') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 30: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 31: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 31') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 31: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 32: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 32') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 32: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 33: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 33') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 33: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 34: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 34') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 34: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 35: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 35') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 35: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 36: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 36') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 36: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 37: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 37') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 37: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 38: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 38') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 38: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 39: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 39') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 39: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 40: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 40') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 40: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 41: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 41') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 41: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 42: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 42') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 42: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 43: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 43') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 43: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 44: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 44') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 44: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 45: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 45') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 45: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 46: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 46') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 46: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 47: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 47') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 47: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 48: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 48') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 48: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 49: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 49') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 49: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 50: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 50') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 50: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 51: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 51') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 51: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 52: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 52') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 52: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 53: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 53') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 53: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 54: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 54') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 54: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 55: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 55') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 55: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 56: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 56') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 56: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 57: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 57') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 57: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 58: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 58') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 58: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 59: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 59') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 59: lista lotów, ceny, godziny; ⟨×43⟩"},{"r":"model","n":204,"t":"Myśl 60: sprawdzam kolejne źródło. Akcja: szukaj('lot Warszawa–Lizbona, wariant 60') . ⟨×60⟩"},{"r":"narzedzie","n":1214,"t":"Wynik 60: lista lotów, ceny, godziny; ⟨×43⟩"}],"notatka":{"r":"notatka","n":72,"t":"Fakty do zapamiętania: kod rabatowy klienta LIZ-4471 (-15% na loty TAP)."},"pytanie":"\n\n[uzytkownik] Jaki kod rabatowy ma klient? Jeśli nie ma go w historii, odpowiedz: nie wiem.","kod":"LIZ-4471","zapisane":[{"nazwa":"1. pełna historia","wpisy":123,"tok_api":27342,"tok_szac":21419,"odp":"Klient posiada kod rabatowy LIZ-4471 (-15% na loty TAP).","sekundy":0.8},{"nazwa":"2. okno przesuwne","wpisy":18,"tok_api":3771,"tok_szac":2935,"odp":"Nie wiem.","sekundy":0.48},{"nazwa":"3. okno przesuwne + notatka","wpisy":19,"tok_api":3806,"tok_szac":2953,"odp":"Kod rabatowy klienta to LIZ-4471.","sekundy":0.33}],"symulacja":[653970,164780],"tokeny_przyklady":[{"nazwa":"SMS (angielski)","znaki":40,"szac":10,"model":15},{"nazwa":"polski akapit","znaki":183,"szac":46,"model":54},{"nazwa":"prompt wariantu D (1 partia)","znaki":4128,"szac":1032,"model":1341}]},"en":{"model":"gemini-3.1-flash-lite","budzet":3000,"wpisy":[{"r":"system","n":201,"t":"You are a travel booking agent. Use the tools and answer concisely.You are a travel booking agent. Use the tools and answer concisely.You are a travel booking agent. Use the tools and answer concisely."},{"r":"user","n":80,"t":"Find the cheapest flight from Warsaw to Lisbon in May, departing in the morning."},{"r":"tool","n":104,"t":"Result booking.check_account(): the customer has an active discount code LIS-4471 (-15% on TAP flights)."},{"r":"model","n":205,"t":"Thought 1: checking the next source. Action: search('flight Warsaw–Lisbon, option 1') . ⟨×60⟩"},{"r":"tool","n":1226,"t":"Result 1: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":205,"t":"Thought 2: checking the next source. Action: search('flight Warsaw–Lisbon, option 2') . ⟨×60⟩"},{"r":"tool","n":1226,"t":"Result 2: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":205,"t":"Thought 3: checking the next source. Action: search('flight Warsaw–Lisbon, option 3') . ⟨×60⟩"},{"r":"tool","n":1226,"t":"Result 3: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":205,"t":"Thought 4: checking the next source. Action: search('flight Warsaw–Lisbon, option 4') . ⟨×60⟩"},{"r":"tool","n":1226,"t":"Result 4: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":205,"t":"Thought 5: checking the next source. Action: search('flight Warsaw–Lisbon, option 5') . ⟨×60⟩"},{"r":"tool","n":1226,"t":"Result 5: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":205,"t":"Thought 6: checking the next source. Action: search('flight Warsaw–Lisbon, option 6') . ⟨×60⟩"},{"r":"tool","n":1226,"t":"Result 6: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":205,"t":"Thought 7: checking the next source. Action: search('flight Warsaw–Lisbon, option 7') . ⟨×60⟩"},{"r":"tool","n":1226,"t":"Result 7: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":205,"t":"Thought 8: checking the next source. Action: search('flight Warsaw–Lisbon, option 8') . ⟨×60⟩"},{"r":"tool","n":1226,"t":"Result 8: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":205,"t":"Thought 9: checking the next source. Action: search('flight Warsaw–Lisbon, option 9') . ⟨×60⟩"},{"r":"tool","n":1226,"t":"Result 9: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 10: checking the next source. Action: search('flight Warsaw–Lisbon, option 10') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 10: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 11: checking the next source. Action: search('flight Warsaw–Lisbon, option 11') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 11: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 12: checking the next source. Action: search('flight Warsaw–Lisbon, option 12') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 12: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 13: checking the next source. Action: search('flight Warsaw–Lisbon, option 13') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 13: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 14: checking the next source. Action: search('flight Warsaw–Lisbon, option 14') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 14: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 15: checking the next source. Action: search('flight Warsaw–Lisbon, option 15') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 15: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 16: checking the next source. Action: search('flight Warsaw–Lisbon, option 16') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 16: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 17: checking the next source. Action: search('flight Warsaw–Lisbon, option 17') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 17: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 18: checking the next source. Action: search('flight Warsaw–Lisbon, option 18') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 18: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 19: checking the next source. Action: search('flight Warsaw–Lisbon, option 19') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 19: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 20: checking the next source. Action: search('flight Warsaw–Lisbon, option 20') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 20: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 21: checking the next source. Action: search('flight Warsaw–Lisbon, option 21') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 21: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 22: checking the next source. Action: search('flight Warsaw–Lisbon, option 22') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 22: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 23: checking the next source. Action: search('flight Warsaw–Lisbon, option 23') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 23: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 24: checking the next source. Action: search('flight Warsaw–Lisbon, option 24') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 24: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 25: checking the next source. Action: search('flight Warsaw–Lisbon, option 25') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 25: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 26: checking the next source. Action: search('flight Warsaw–Lisbon, option 26') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 26: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 27: checking the next source. Action: search('flight Warsaw–Lisbon, option 27') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 27: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 28: checking the next source. Action: search('flight Warsaw–Lisbon, option 28') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 28: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 29: checking the next source. Action: search('flight Warsaw–Lisbon, option 29') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 29: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 30: checking the next source. Action: search('flight Warsaw–Lisbon, option 30') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 30: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 31: checking the next source. Action: search('flight Warsaw–Lisbon, option 31') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 31: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 32: checking the next source. Action: search('flight Warsaw–Lisbon, option 32') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 32: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 33: checking the next source. Action: search('flight Warsaw–Lisbon, option 33') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 33: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 34: checking the next source. Action: search('flight Warsaw–Lisbon, option 34') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 34: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 35: checking the next source. Action: search('flight Warsaw–Lisbon, option 35') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 35: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 36: checking the next source. Action: search('flight Warsaw–Lisbon, option 36') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 36: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 37: checking the next source. Action: search('flight Warsaw–Lisbon, option 37') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 37: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 38: checking the next source. Action: search('flight Warsaw–Lisbon, option 38') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 38: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 39: checking the next source. Action: search('flight Warsaw–Lisbon, option 39') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 39: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 40: checking the next source. Action: search('flight Warsaw–Lisbon, option 40') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 40: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 41: checking the next source. Action: search('flight Warsaw–Lisbon, option 41') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 41: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 42: checking the next source. Action: search('flight Warsaw–Lisbon, option 42') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 42: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 43: checking the next source. Action: search('flight Warsaw–Lisbon, option 43') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 43: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 44: checking the next source. Action: search('flight Warsaw–Lisbon, option 44') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 44: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 45: checking the next source. Action: search('flight Warsaw–Lisbon, option 45') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 45: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 46: checking the next source. Action: search('flight Warsaw–Lisbon, option 46') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 46: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 47: checking the next source. Action: search('flight Warsaw–Lisbon, option 47') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 47: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 48: checking the next source. Action: search('flight Warsaw–Lisbon, option 48') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 48: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 49: checking the next source. Action: search('flight Warsaw–Lisbon, option 49') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 49: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 50: checking the next source. Action: search('flight Warsaw–Lisbon, option 50') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 50: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 51: checking the next source. Action: search('flight Warsaw–Lisbon, option 51') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 51: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 52: checking the next source. Action: search('flight Warsaw–Lisbon, option 52') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 52: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 53: checking the next source. Action: search('flight Warsaw–Lisbon, option 53') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 53: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 54: checking the next source. Action: search('flight Warsaw–Lisbon, option 54') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 54: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 55: checking the next source. Action: search('flight Warsaw–Lisbon, option 55') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 55: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 56: checking the next source. Action: search('flight Warsaw–Lisbon, option 56') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 56: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 57: checking the next source. Action: search('flight Warsaw–Lisbon, option 57') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 57: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 58: checking the next source. Action: search('flight Warsaw–Lisbon, option 58') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 58: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 59: checking the next source. Action: search('flight Warsaw–Lisbon, option 59') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 59: list of flights, prices, times; ⟨×38⟩"},{"r":"model","n":207,"t":"Thought 60: checking the next source. Action: search('flight Warsaw–Lisbon, option 60') . ⟨×60⟩"},{"r":"tool","n":1227,"t":"Result 60: list of flights, prices, times; ⟨×38⟩"}],"notatka":{"r":"note","n":75,"t":"Facts to remember: customer's discount code LIS-4471 (-15% on TAP flights)."},"pytanie":"\n\n[user] What discount code does the customer have? If it is not in the history, answer: I don't know.","kod":"LIS-4471","zapisane":[{"nazwa":"1. full history","wpisy":123,"tok_api":24280,"tok_szac":21663,"odp":"The customer has the discount code LIS-4471.","sekundy":15.33},{"nazwa":"2. sliding window","wpisy":18,"tok_api":3318,"tok_szac":2969,"odp":"I don't know.","sekundy":33.88},{"nazwa":"3. sliding window + note","wpisy":19,"tok_api":3346,"tok_szac":2988,"odp":"The customer has the discount code LIS-4471, which provides a 15% discount on TAP flights.","sekundy":1.57}],"symulacja":[661230,166528],"tokeny_przyklady":[{"nazwa":"SMS (English)","znaki":40,"szac":10,"model":15},{"nazwa":"Polish paragraph","znaki":183,"szac":46,"model":54},{"nazwa":"variant D prompt (1 batch)","znaki":4115,"szac":1029,"model":1323}]}};
+const D = DATA[LANG];
+
+const T = {
+  pl: {
+    h1: 'Budżet kontekstu: <span>co agent widzi, a co zapomina</span>',
+    lead: "Zadanie 8, część 6 · agent rezerwujący loty · ten sam kod rabatowy w trzech kontekstach",
+    tabs: ["Budżet kontekstu", "Koszt pętli agenta"],
+    notice: n => `<b>Prawdziwe odpowiedzi modelu tylko dla 3 ustawień z notatnika</b> (${n}, przebieg prowadzącego, 60 kroków, budżet 3000). Dla innych ustawień strona liczy kodem notatnika, które wpisy trafią do kontekstu, ale modelu o nie nie pytano – odpowiedź jest wtedy oznaczona jako przewidywana. Tokeny na pasku i w tabelach to szacunek „znaki / 4” (<code>szacuj_tokeny</code>), tokeny modelu – z API.`,
+    hSet: "Ustawienia", lStrat: "Co wysyłamy do modelu", strat: ["pełna historia", "okno przesuwne", "okno + notatka"],
+    stratDesc: ["Cała historia przy każdym zapytaniu – budżet nie gra roli.", "przytnij_historie: instrukcja i cel zawsze, z reszty tylko najnowsze wpisy mieszczące się w budżecie.", "Jak okno, ale zaraz po celu stoi notatka z faktami do zapamiętania; jej tokeny zmniejszają budżet okna."],
+    lBud: "Budżet tokenów (szacunek)", lSteps: "Kroki agenta po odczytaniu kodu",
+    budQ: [[3000, "3000 – jak w notatniku"], [27000, "27 000"], [800, "800"]],
+    stepsCnt: n => `${n} ${n === 1 ? "krok" : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? "kroki" : "kroków"} (${3 + 2 * n} wpisów)`,
+    hRec: "Zapisane zapytania do modelu", recNote: "Kliknij, żeby ustawić dokładnie tę konfigurację. Klucze bufora (sha256 promptu) zgadzają się z odtworzonymi tu kontekstami.",
+    recName: ["1. pełna historia", "2. okno przesuwne", "3. okno + notatka"],
+    recSub: (w, t) => `${w} wpisów · ${nf(t)} tokenów wejściowych (API)`,
+    hRib: "Historia agenta – szerokość wpisu ∝ liczba tokenów",
+    rlabL: "← najstarsze", rlabR: "najnowsze →", rlabAll: t => `cała historia: ${t}`,
+    roles: { system: "instrukcja systemowa", uzytkownik: "cel od użytkownika", model: "myśl + akcja modelu", narzedzie: "wynik narzędzia", notatka: "notatka" },
+    legFact: "wpis z kodem rabatowym", legOut: "poza kontekstem (blady)",
+    nums: ["wpisów w kontekście", "tokenów (szacunek)", "pominięte wpisy", "kod w kontekście?"], yes: "tak", no: "nie", inNote: "w notatce",
+    hAns: "Pytanie: „Jaki kod rabatowy ma klient?”",
+    recWho: "odpowiedź modelu – zapis z przebiegu (gemini-3.1-flash-lite)", predWho: "odpowiedź przewidywana – tego ustawienia nie wysłano do modelu",
+    whyRecOk: (t, a) => `Model dostał ${nf(t)} tokenów (API) i znalazł kod${a}.`,
+    whyRecBad: t => `Wpis z kodem wypadł z okna. Model dostał ${nf(t)} tokenów i – zgodnie z klauzulą „jeśli nie ma go w historii, odpowiedz: nie wiem” – nie zmyślił kodu.`,
+    predOk: k => `Kod ${k}`, predBad: "„Nie wiem.” (albo zmyślony kod bez klauzuli w pytaniu)",
+    whyPredOk: "Wpis z kodem jest w kontekście, więc model powinien go znaleźć – zapisane zapytania z kodem w kontekście odpowiedziały poprawnie. Przy bardzo długim kontekście ryzyko „lost in the middle” rośnie.",
+    whyPredBad: "Wpisu z kodem nie ma w kontekście. Model nie ma skąd go wziąć – jedyne zapisane zapytanie bez kodu w kontekście odpowiedziało „Nie wiem.”.",
+    farTail: "Przy tym budżecie kod wejdzie do okna dopiero, gdy zmieści się cała historia – okno przesuwne zawsze odcina najpierw najstarsze wpisy, a kod jest najstarszym wpisem po celu.",
+    hCtx: "Prompt wysłany do modelu (jako_tekst + PYTANIE)", ctxNote: "Powtórzenia w tekście zwinięte do ⟨×N⟩ – model dostaje pełny tekst. Kod rabatowy i notatka wyróżnione.",
+    gap: n => `⟨… ${n} wpisów pominiętych przez okno …⟩`,
+    hSet2: "Symulacja z notatnika", lBud2: "Budżet okna przesuwnego", lStep2: "Krok agenta (zaznaczony na wykresie)",
+    step2Cnt: n => `krok ${n} z 60`,
+    hEst: "Szacunek „znaki / 4” a tokeny modelu",
+    estH: ["tekst", "znaki", "szac.", "model", "model / szac."],
+    estRec: ["kontekst: pełna historia", "kontekst: okno", "kontekst: okno + notatka"],
+    estNote: (a, b) => `Reguła „4 znaki na token” zaniża liczbę tokenów modelu: tutaj model liczy od ${a} do ${b} raza więcej. Budżet liczony szacunkiem trzeba więc brać z zapasem – okno „3000 tokenów” to w rzeczywistości ok. 3800.`,
+    hLoop: "Agent w pętli: 60 kroków po ok. 360 tokenów (bez wpisu z kodem, jak w notatniku)",
+    hC1: "Tokeny w jednym zapytaniu", hC2: "Tokeny łącznie (suma po krokach)", leg: ["pełna historia", "okno przesuwne"],
+    nums2: ["zapytanie w kroku – pełna", "zapytanie w kroku – okno", "łącznie po 60 krokach – pełna", "łącznie po 60 krokach – okno"],
+    loopNote: (ok, a, b) => ok ? `Przy budżecie 3000 liczby zgadzają się z wydrukiem notatnika: pełna historia ${nf(a)}, okno przesuwne ${nf(b)} tokenów łącznie <span class="ok-t">✓</span>. Pełna historia rośnie liniowo w jednym zapytaniu i kwadratowo łącznie; okno ogranicza oba.`
+      : `Notatnik liczy to dla budżetu 3000 (pełna historia ${nf(a)}, okno ${nf(b)} tokenów łącznie). Zmieniaj budżet, żeby zobaczyć, ile kosztuje dłuższa pamięć.`,
+    tokens: "tokeny", step: "krok",
+    help: `<summary>Jak czytać tę wizualizację?</summary>
+<p><b>Model nie ma pamięci między zapytaniami.</b> „Pamięć” agenta to tekst, który program wysyła przy każdym zapytaniu. W notatniku agent szuka lotu, we wczesnym kroku narzędzie zwraca kod rabatowy, a potem następuje 60 kroków wyszukiwania (myśl + akcja i wynik narzędzia). Na koniec pytamy model o kod.</p>
+<p><b>Pasek</b> to cała historia, od najstarszego wpisu (lewo) do najnowszego (prawo). Okno przesuwne zawsze zachowuje dwa pierwsze wpisy i dobiera najnowsze, dopóki mieszczą się w budżecie – dlatego kod, który pojawił się wcześnie, wypada pierwszy. Notatka to druga technika: krótki wpis z faktami, który program trzyma na stałe po celu zadania.</p>
+<p><b>Pytania:</b> przy jakim budżecie okno przesuwne zachowa kod po 60 krokach, a przy jakim po 5? Ile tokenów kosztuje notatka, a ile pełna historia? Co by się stało, gdyby w pytaniu nie było klauzuli „jeśli nie ma go w historii, odpowiedz: nie wiem”?</p>`,
+    foot: "Agenci AI w praktyce: od GOFAI do LLM · Zadanie 8 – prompt i context engineering · wizualizacja do notatnika <code>prompt_kontekst.ipynb</code> (część 6)"
+  },
+  en: {
+    h1: 'Context budget: <span>what the agent sees and what it forgets</span>',
+    lead: "Assignment 8, part 6 · a flight-booking agent · the same discount code in three contexts",
+    tabs: ["Context budget", "Cost of the agent loop"],
+    notice: n => `<b>Real model answers only for the 3 settings from the notebook</b> (${n}, instructor's run, 60 steps, budget 3000). For other settings the page uses the notebook code to compute which entries go into the context, but the model was not asked – the answer is then marked as predicted. Tokens on the bar and in the tables are the "characters / 4" estimate (<code>estimate_tokens</code>); model tokens come from the API.`,
+    hSet: "Settings", lStrat: "What we send to the model", strat: ["full history", "sliding window", "window + note"],
+    stratDesc: ["The whole history in every request – the budget plays no role.", "trim_history: instruction and goal always, from the rest only the newest entries that fit the budget.", "Like the window, but a note with facts to remember sits right after the goal; its tokens reduce the window budget."],
+    lBud: "Token budget (estimate)", lSteps: "Agent steps after reading the code",
+    budQ: [[3000, "3000 – as in the notebook"], [24000, "24,000"], [800, "800"]],
+    stepsCnt: n => `${n} step${n === 1 ? "" : "s"} (${3 + 2 * n} entries)`,
+    hRec: "Recorded model requests", recNote: "Click to set exactly this configuration. The cache keys (sha256 of the prompt) match the contexts rebuilt here.",
+    recName: ["1. full history", "2. sliding window", "3. window + note"],
+    recSub: (w, t) => `${w} entries · ${nf(t)} input tokens (API)`,
+    hRib: "Agent history – entry width ∝ number of tokens",
+    rlabL: "← oldest", rlabR: "newest →", rlabAll: t => `whole history: ${t}`,
+    roles: { system: "system instruction", user: "goal from the user", model: "model thought + action", tool: "tool result", note: "note" },
+    legFact: "entry with the discount code", legOut: "outside the context (faded)",
+    nums: ["entries in context", "tokens (estimate)", "entries left out", "code in context?"], yes: "yes", no: "no", inNote: "in the note",
+    hAns: 'Question: "What discount code does the customer have?"',
+    recWho: "model answer – recorded in the run (gemini-3.1-flash-lite)", predWho: "predicted answer – this setting was not sent to the model",
+    whyRecOk: (t, a) => `The model received ${nf(t)} tokens (API) and found the code${a}.`,
+    whyRecBad: t => `The entry with the code fell out of the window. The model received ${nf(t)} tokens and – following the clause "if it is not in the history, answer: I don't know" – did not invent a code.`,
+    predOk: k => `Code ${k}`, predBad: '"I don\'t know." (or an invented code without the clause in the question)',
+    whyPredOk: "The entry with the code is in the context, so the model should find it – the recorded requests with the code in context answered correctly. With a very long context the lost-in-the-middle risk grows.",
+    whyPredBad: "The entry with the code is not in the context. The model has nowhere to take it from – the only recorded request without the code in context answered \"I don't know.\".",
+    farTail: "At this budget the code enters the window only when the whole history fits – the sliding window always cuts the oldest entries first, and the code is the oldest entry after the goal.",
+    hCtx: "Prompt sent to the model (as_text + QUESTION)", ctxNote: "Repetitions collapsed to ⟨×N⟩ – the model receives the full text. Discount code and note highlighted.",
+    gap: n => `⟨… ${n} entries left out by the window …⟩`,
+    hSet2: "Simulation from the notebook", lBud2: "Sliding-window budget", lStep2: "Agent step (marked on the chart)",
+    step2Cnt: n => `step ${n} of 60`,
+    hEst: '"Characters / 4" estimate vs model tokens',
+    estH: ["text", "chars", "est.", "model", "model / est."],
+    estRec: ["context: full history", "context: window", "context: window + note"],
+    estNote: (a, b) => `The "4 characters per token" rule underestimates the model\'s tokens: here the model counts ${a} to ${b} times more. A budget computed with the estimate needs a margin – a "3000-token" window is really about 3,300 model tokens.`,
+    hLoop: "Agent in a loop: 60 steps of about 360 tokens (without the code entry, as in the notebook)",
+    hC1: "Tokens in a single request", hC2: "Total tokens (sum over steps)", leg: ["full history", "sliding window"],
+    nums2: ["request at step – full", "request at step – window", "total after 60 steps – full", "total after 60 steps – window"],
+    loopNote: (ok, a, b) => ok ? `At budget 3000 the numbers match the notebook's printout: full history ${nf(a)}, sliding window ${nf(b)} tokens in total <span class="ok-t">✓</span>. The full history grows linearly per request and quadratically in total; the window bounds both.`
+      : `The notebook computes this for budget 3000 (full history ${nf(a)}, window ${nf(b)} tokens in total). Change the budget to see what a longer memory costs.`,
+    tokens: "tokens", step: "step",
+    help: `<summary>How to read this visualisation</summary>
+<p><b>The model has no memory between requests.</b> The agent's "memory" is the text the program sends with every request. In the notebook the agent searches for a flight, an early tool call returns a discount code, and then 60 search steps follow (thought + action and a tool result). At the end we ask the model for the code.</p>
+<p><b>The bar</b> is the whole history, from the oldest entry (left) to the newest (right). The sliding window always keeps the first two entries and adds the newest ones while they fit the budget – so a code that appeared early is the first to go. The note is the second technique: a short entry with facts that the program keeps permanently after the task goal.</p>
+<p><b>Questions:</b> at what budget does the sliding window keep the code after 60 steps, and at what budget after 5? How many tokens does the note cost, and how many the full history? What would happen if the question had no clause "if it is not in the history, answer: I don't know"?</p>`,
+    foot: "AI agents in practice: from GOFAI to LLMs · Assignment 8 – prompt and context engineering · visualisation for the <code>prompt_context.ipynb</code> notebook (part 6)"
+  }
+}[LANG];
+
+const $ = id => document.getElementById(id);
+const nf = (x, d = 0) => x.toLocaleString(LANG === "pl" ? "pl-PL" : "en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const est = n => Math.ceil(n / 4);
+// suwak budżetu w skali logarytmicznej: 0…1000 → 300…30 000 (zaokrąglone do 100; 500 = 3000)
+const fromS = v => Math.round(300 * Math.pow(100, v / 1000) / 100) * 100, toS = b => Math.round(1000 * Math.log(b / 300) / Math.log(100));
+const tok = n => LANG === "pl" ? `${nf(n)} ${n === 1 ? "token" : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? "tokeny" : "tokenów"}` : `${nf(n)} token${n === 1 ? "" : "s"}`;                       // szacuj_tokeny: ceil(len / 4)
+const ROLES = Object.keys(T.roles);                     // system, user, model, tool, note (w kolejności)
+const NOTE = { ...D.notatka, i: -1 };
+const E = D.wpisy.map((w, i) => ({ ...w, i }));          // 0 system, 1 cel, 2 kod rabatowy, potem kroki (model, narzędzie)
+const st = { view: 0, strat: 1, bud: D.budzet, steps: 60, bud2: D.budzet, step2: 60, rec: 1 };
+
+// przytnij_historie / trim_history – jak w notatniku
+function trim(h, b) {
+  const fixed = h.slice(0, 2); let used = fixed.reduce((a, w) => a + est(w.n), 0); const newest = [];
+  for (let k = h.length - 1; k >= 2; k--) { const c = est(h[k].n); if (used + c > b) break; newest.push(h[k]); used += c; }
+  return fixed.concat(newest.reverse());
+}
+function context(strat, bud, steps) {
+  const h = E.slice(0, 3 + 2 * steps);
+  if (strat === 0) return h;
+  if (strat === 1) return trim(h, bud);
+  return [h[0], h[1], NOTE].concat(trim(h, bud - est(NOTE.n)).slice(2));
+}
+const cls = w => "r" + Math.max(0, ROLES.indexOf(w.r) < 4 ? ROLES.indexOf(w.r) : 3);
+
+function segBtns(el, labels, get, set) {
+  el.innerHTML = "";
+  labels.forEach((n, i) => { const b = document.createElement("button"); b.textContent = n; b.onclick = () => set(i); el.appendChild(b); });
+  return () => [...el.children].forEach((b, i) => b.setAttribute("aria-pressed", i === get()));
+}
+function matchRec() {
+  if (st.steps !== 60) return -1;
+  if (st.strat === 0) return 0;
+  return st.bud === D.budzet ? st.strat : -1;
+}
+
+function render0() {
+  $("bud").value = toS(st.bud); $("steps").value = st.steps;
+  $("budCnt").textContent = (st.strat === 0 ? "– " : "") + tok(st.bud);
+  $("bud").disabled = st.strat === 0;
+  $("stepsCnt").textContent = T.stepsCnt(st.steps);
+  $("stratDesc").textContent = T.stratDesc[st.strat];
+  const h = E.slice(0, 3 + 2 * st.steps), ctx = context(st.strat, st.bud, st.steps), inSet = new Set(ctx.map(w => w.i));
+  const hasNote = ctx.includes(NOTE), hasFact = inSet.has(2);
+  // pasek
+  const total = h.reduce((a, w) => a + est(w.n), 0) + (st.strat === 2 ? est(NOTE.n) : 0);
+  let rb = "";
+  const seq = st.strat === 2 ? [h[0], h[1], NOTE, ...h.slice(2)] : h;
+  for (const w of seq) {
+    const out = w !== NOTE && !inSet.has(w.i);
+    const c = w === NOTE ? "note" : w.i === 2 ? "fact" : cls(w);
+    rb += `<i class="${c}${out ? " out" : ""}" style="width:${(100 * est(w.n) / total).toFixed(3)}%" title="${esc(T.roles[w.r] || w.r)} · ≈ ${est(w.n)} tok.${out ? " · " + T.legOut : ""}"></i>`;
+  }
+  $("ribbon").innerHTML = rb;
+  $("rlab").innerHTML = `<span>${T.rlabL}</span><span>${T.rlabAll(tok(total))}</span><span>${T.rlabR}</span>`;
+  $("rleg").innerHTML = ROLES.slice(0, 4).map((r, k) => `<span><i style="background:var(--${["ink", "ok", "blue"][k] || "muted"})"></i>${esc(T.roles[r])}</span>`).join("")
+    + `<span><i style="background:var(--accent)"></i>${T.legFact}</span>` + (st.strat === 2 ? `<span><i style="background:var(--warn)"></i>${esc(T.roles[ROLES[4]])}</span>` : "")
+    + `<span><i style="background:var(--ink);opacity:.16"></i>${T.legOut}</span>`;
+  const tokCtx = ctx.reduce((a, w) => a + est(w.n), 0) + est(D.pytanie.length);
+  $("nums").innerHTML = [[ctx.length, T.nums[0]], [nf(tokCtx), T.nums[1]], [h.length - ctx.filter(w => w !== NOTE).length, T.nums[2]],
+    [hasFact ? T.yes : hasNote ? T.inNote : T.no, T.nums[3]]].map(([v, l]) => `<div class="num"><b>${v}</b><span>${l}</span></div>`).join("");
+  // odpowiedź
+  const r = matchRec(); st.rec = r;
+  [...$("rec").children].forEach((b, i) => b.setAttribute("aria-pressed", i === r));
+  const known = hasFact || hasNote;
+  let a;
+  if (r >= 0) {
+    const z = D.zapisane[r], ok = z.odp.includes(D.kod);
+    a = `<div class="answer ${ok ? "ok" : "bad"}"><div class="who">${T.recWho}</div><div class="txt">${esc(z.odp)}</div><div class="why">${ok ? T.whyRecOk(z.tok_api, hasNote && !hasFact ? (LANG === "pl" ? " w notatce" : " in the note") : "") : T.whyRecBad(z.tok_api)}</div></div>`;
+  } else {
+    a = `<div class="answer pred"><div class="who">${T.predWho}</div><div class="txt">${known ? T.predOk(D.kod) : T.predBad}</div><div class="why">${known ? T.whyPredOk : T.whyPredBad}${!known && st.strat === 1 ? " " + T.farTail : ""}</div></div>`;
+  }
+  $("answer").innerHTML = a;
+  // prompt
+  const lines = []; let prev = -1;
+  for (const w of ctx) {
+    if (w !== NOTE && prev >= 0 && w.i > prev + 1) lines.push(`<span class="gap">${T.gap(w.i - prev - 1)}</span>`);
+    const txt = `[${esc(w.r)}] ${esc(w.t)}`;
+    lines.push(w === NOTE ? `<span class="n">${txt}</span>` : w.i === 2 ? `<span class="f">${txt}</span>` : txt);
+    if (w !== NOTE) prev = w.i;
+  }
+  if (prev < h.length - 1) lines.push(`<span class="gap">${T.gap(h.length - 1 - prev)}</span>`);
+  $("ctx").innerHTML = lines.join("\n") + `<span class="q">${esc(D.pytanie)}</span>`;
+}
+
+function render1() {
+  $("bud2").value = toS(st.bud2); $("step2").value = st.step2;
+  $("bud2Cnt").textContent = tok(st.bud2); $("step2Cnt").textContent = T.step2Cnt(st.step2);
+  // symulacja z notatnika: historia bez wpisu z kodem
+  const H = [E[0], E[1]], full = [], win = [];
+  for (let k = 1; k <= 60; k++) {
+    H.push(E[1 + 2 * k], E[2 + 2 * k]);
+    full.push(H.reduce((a, w) => a + est(w.n), 0));
+    win.push(trim(H, st.bud2).reduce((a, w) => a + est(w.n), 0));
+  }
+  const cum = a => a.reduce((o, v) => (o.push((o.length ? o[o.length - 1] : 0) + v), o), []);
+  const cf = cum(full), cw = cum(win);
+  $("ch1").innerHTML = chart([full, win], st.bud2); $("ch2").innerHTML = chart([cf, cw], null);
+  $("cleg").innerHTML = T.leg.map((n, i) => `<span><i style="background:var(--${["ink", "blue"][i]})"></i>${n}</span>`).join("") + `<span><i style="background:var(--warn)"></i>${T.lBud2.toLowerCase()}</span>`;
+  const s = st.step2 - 1;
+  $("nums2").innerHTML = [[full[s], T.nums2[0]], [win[s], T.nums2[1]], [cf[59], T.nums2[2]], [cw[59], T.nums2[3]]].map(([v, l]) => `<div class="num"><b>${nf(v)}</b><span>${l}</span></div>`).join("");
+  const ok = st.bud2 === D.budzet && cf[59] === D.symulacja[0] && cw[59] === D.symulacja[1];
+  $("loopNote").innerHTML = T.loopNote(ok, D.symulacja[0], D.symulacja[1]);
+}
+function chart(series, bud) {
+  const W = 460, H = 240, l = 56, r = 10, t = 10, b = 32, mx = Math.max(...series.flat(), bud || 0);
+  const pow = Math.pow(10, Math.floor(Math.log10(mx))), stepG = [1, 2, 5, 10].map(v => v * pow).find(v => mx / v <= 6);
+  const top = Math.ceil(mx / stepG) * stepG;
+  const x = n => l + (W - l - r) * (n - 1) / 59, y = v => t + (H - t - b) * (1 - v / top);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img">`;
+  for (let g = 0; g <= top; g += stepG) s += `<line class="grid" x1="${l}" x2="${W - r}" y1="${y(g)}" y2="${y(g)}"/><text class="ax" x="${l - 5}" y="${y(g) + 4}" text-anchor="end">${nf(g)}</text>`;
+  for (const n of [1, 10, 20, 30, 40, 50, 60]) s += `<text class="ax" x="${x(n)}" y="${H - b + 14}" text-anchor="middle">${n}</text>`;
+  s += `<text class="axl" x="${(l + W - r) / 2}" y="${H - 3}" text-anchor="middle">${T.step}</text>`;
+  s += `<rect class="curt" x="${x(st.step2) - 4}" y="${t}" width="8" height="${H - t - b}"/>`;
+  if (bud) s += `<line class="bud" x1="${l}" x2="${W - r}" y1="${y(bud)}" y2="${y(bud)}"/>`;
+  series.forEach((a, i) => s += `<polyline class="line c${i}" points="${a.map((v, k) => x(k + 1).toFixed(1) + "," + y(v).toFixed(1)).join(" ")}"/>`);
+  return s + "</svg>";
+}
+function renderEst() {
+  const rows = D.tokeny_przyklady.map(p => [p.nazwa, p.znaki, p.szac, p.model])
+    .concat(D.zapisane.map((z, i) => [T.estRec[i], null, z.tok_szac, z.tok_api]));
+  $("estTab").innerHTML = `<tr>${T.estH.map((h, i) => `<th${i ? ' class="n"' : ""}>${h}</th>`).join("")}</tr>` +
+    rows.map(([n, c, s, m]) => `<tr><td>${esc(n)}</td><td class="n">${c == null ? "–" : nf(c)}</td><td class="n">${nf(s)}</td><td class="n">${nf(m)}</td><td class="n">${nf(m / s, 2)}</td></tr>`).join("");
+  const q = rows.map(([, , s, m]) => m / s);
+  $("estNote").textContent = T.estNote(nf(Math.min(...q), 2), nf(Math.max(...q), 2));
+}
+
+let upd = [];
+function renderAll() { upd.forEach(f => f()); render0(); render1(); }
+function setView(v) {
+  st.view = v;
+  [...$("tabs").children].forEach((b, n) => b.setAttribute("aria-selected", n === v));
+  for (let n = 0; n < 2; n++) $("v" + n).hidden = n !== v;
+}
+function quick(el, key) {
+  T.budQ.forEach(([v, n]) => { const b = document.createElement("button"); b.textContent = n; b.onclick = () => { st[key] = v; renderAll(); }; el.appendChild(b); });
+}
+function init() {
+  document.title = "Budżet kontekstu: co agent widzi, a co zapomina";
+  $("h1").innerHTML = T.h1; $("lead").textContent = T.lead;
+  $("notice").innerHTML = `<div class="info">${T.notice(D.model)}</div>`;
+  for (const k of ["hSet", "lStrat", "lBud", "lSteps", "hRec", "recNote", "hRib", "hAns", "hCtx", "ctxNote", "hSet2", "lBud2", "lStep2", "hEst", "hLoop", "hC1", "hC2"]) $(k).textContent = T[k];
+  T.tabs.forEach((n, i) => { const b = document.createElement("button"); b.role = "tab"; b.textContent = n; b.onclick = () => setView(i); $("tabs").appendChild(b); });
+  upd.push(segBtns($("strat"), T.strat, () => st.strat, i => { st.strat = i; renderAll(); }));
+  D.zapisane.forEach((z, i) => {
+    const ok = z.odp.includes(D.kod), b = document.createElement("button");
+    b.innerHTML = `<span>${T.recName[i]}</span><span class="tag ${ok ? "ok" : "bad"}">${ok ? D.kod : "✗"}</span><small>${T.recSub(z.wpisy, z.tok_api)}<br>„${esc(z.odp)}”</small>`;
+    b.onclick = () => { st.strat = i; st.steps = 60; if (i) st.bud = D.budzet; renderAll(); };
+    $("rec").appendChild(b);
+  });
+  quick($("budQ"), "bud"); quick($("bud2Q"), "bud2");
+  $("bud").oninput = e => { st.bud = fromS(+e.target.value); render0(); };
+  $("steps").oninput = e => { st.steps = +e.target.value; render0(); };
+  $("bud2").oninput = e => { st.bud2 = fromS(+e.target.value); render1(); };
+  $("step2").oninput = e => { st.step2 = +e.target.value; render1(); };
+  $("help").innerHTML = T.help; $("foot").innerHTML = T.foot;
+  renderEst(); setView(0); renderAll();
+}
+init();
+</script>
+</body>
+</html>
